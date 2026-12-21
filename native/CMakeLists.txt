@@ -16,6 +16,11 @@ target_compile_options(NativeEditor PRIVATE
 add_library(NativeGrave MODULE Module.cpp)
 target_compile_options(NativeGrave PRIVATE /W4 /utf-8)
 target_link_libraries(NativeGrave PRIVATE NativeEditor crypt32)
+option(NIOH_MOUSE_DIAGNOSTICS "Sample the verified game's mouse state for research" OFF)
+if(NIOH_MOUSE_DIAGNOSTICS)
+    target_sources(NativeGrave PRIVATE MouseDiagnostic.cpp)
+    target_compile_definitions(NativeGrave PRIVATE NIOH_MOUSE_DIAGNOSTICS)
+endif()
 add_custom_command(TARGET NativeGrave POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
     "${minhook_SOURCE_DIR}/LICENSE.txt"
     "$<TARGET_FILE_DIR:NativeGrave>/MinHook-LICENSE.txt")

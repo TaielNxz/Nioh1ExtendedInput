@@ -201,6 +201,28 @@ PID 38368: Active: stage 2 full named keyboard catalogue and event filter.
 
 The loader completed module loading in the restarted session at 11:34:49 local time. The activation log reports no errors for either session. The installed module hash matched the tested build, and the game executable hash remained unchanged. The logs establish activation; assignment, gameplay and persistence were confirmed by the user. Individual physical tests of keys unavailable on the user's keyboard remain outstanding.
 
+## Mouse side button research (2026-12-21)
+
+Two diagnostic runs established physical button delivery before introducing
+new editor assignments.
+
+| Check | Result |
+| --- | --- |
+| Standalone standard DirectInput format and Windows virtual button states | X1 mapped to button index 3; X2 mapped to index 4 |
+| Vertical wheel in the standalone probe | Both directions observed separately from the buttons |
+| Nioh diagnostic, game process 1308 | Both side buttons changed the current and previous native mouse state |
+| X1 native current-state transitions | 5 presses and 5 releases |
+| X2 native current-state transitions | 5 presses and 5 releases |
+| Independent default and diagnostic Release builds | 8/8 CTest each |
+| Normal native build | Diagnostic source and imports excluded |
+
+The user tested the native diagnostic during control configuration and gameplay.
+The installed diagnostic DLL matched the verified build, and the game
+executable hash remained unchanged. The observations are asynchronous samples,
+so they establish button delivery and steady-state identity rather than exact
+per-frame timing. Native editor assignment, action execution, and persistence
+for the two new mouse controls remain to be verified.
+
 ## API references
 
 - [DirectInput buffered keyboard data](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee416238(v=vs.85))

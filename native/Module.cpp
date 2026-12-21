@@ -4,6 +4,9 @@
 #include <cstdio>
 #include <cstring>
 #include "Editor.h"
+#ifdef NIOH_MOUSE_DIAGNOSTICS
+#include "MouseDiagnostic.h"
+#endif
 
 namespace {
 void report(HMODULE self, const char* status) {
@@ -98,6 +101,9 @@ DWORD WINAPI start(void* module) {
         return 0;
     }
     report(self, "Active: stage 2 full named keyboard catalogue and event filter.");
+#ifdef NIOH_MOUSE_DIAGNOSTICS
+    native::runMouseDiagnostic(self, base);
+#endif
     return 0;
 }
 }
