@@ -2,22 +2,33 @@
 #include "Nioh1ExtendedInputSdk.h"
 #include <MinHook.h>
 #include <array>
-#include <atomic>
 #include <cstring>
+
+extern "C" {
+    alignas(4) volatile LONG NativeIntegrationReady = 0;
+    void* NativeFilterOriginal = nullptr;
+    void* NativeFilterAccepted = nullptr;
+    void* NativeFilterRejected = nullptr;
+    // The 22 unnamed codes in DB..FF remain excluded. Bit zero represents DB.
+    extern const uint64_t NativeFilterHighRejections = 0x1FFFF802E0ull;
+    void NativeInputFilter();
+}
 
 namespace native {
 namespace {
 Capture originalCapture;
 Name originalName;
 AdditionalIndex additionalIndex;
-std::atomic<bool> ready{false};
+bool isReady() {
+    return InterlockedCompareExchange(&NativeIntegrationReady, 0, 0) != 0;
+}
 struct ExtensionLabel {
     wchar_t text[32]{};
     size_t size{};
 };
 std::array<ExtensionLabel, 256> labels;
 
-// Resolve invariant SDK results before installing either callback.
+// Resolve invariant SDK results before installing the editor callbacks.
 // The SDK is single-threaded. No game thread receives a borrowed view.
 struct Provider {
     const N1EI_QueryCallbacksV1* queries{};
@@ -55,7 +66,7 @@ struct Provider {
 };
 
 bool capture(void* editor, uint32_t code) {
-    const bool active = ready.load();
+    const bool active = isReady();
     if (originalCapture(editor, code)) return true;
     if (!active || code >= labels.size() || !labels[code].size || !editor) return false;
     uint32_t primary;
@@ -65,7 +76,7 @@ bool capture(void* editor, uint32_t code) {
 }
 
 bool name(void* editor, uint32_t code, wchar_t* out, size_t capacity) {
-    const bool active = ready.load();
+    const bool active = isReady();
     if (originalName(editor, code, out, capacity)) return true;
     if (!active || code >= labels.size() || !out) return false;
     const auto& label = labels[code];
@@ -75,8 +86,12 @@ bool name(void* editor, uint32_t code, wchar_t* out, size_t capacity) {
 }
 }
 
-bool install(const char* sha256, Capture eligibility, Name display, AdditionalIndex classify) {
-    if (ready.load() || !sha256 || !eligibility || !display || !classify) return false;
+bool install(const char* sha256, Capture eligibility, Name display, AdditionalIndex classify,
+             InputFilterBinding filter) {
+    if (isReady() || !sha256 || !eligibility || !display || !classify ||
+        !filter.gate || !filter.accepted || !filter.rejected ||
+        filter.gate == filter.accepted || filter.gate == filter.rejected ||
+        filter.accepted == filter.rejected) return false;
     Provider provider;
     N1EI_HostV1 host{N1EI_SDK_ABI_VERSION, sizeof(N1EI_HostV1), &provider,
                      {"1.24.8.0", 8}, {sha256, std::strlen(sha256)}, Provider::attach, Provider::detach};
@@ -86,19 +101,24 @@ bool install(const char* sha256, Capture eligibility, Name display, AdditionalIn
     n1ei_sdk_destroy(session);
     if (!compatible || MH_Initialize() != MH_OK) return false;
     additionalIndex = classify;
+    NativeFilterAccepted = filter.accepted;
+    NativeFilterRejected = filter.rejected;
     if (MH_CreateHook(reinterpret_cast<void*>(display), reinterpret_cast<void*>(name),
                       reinterpret_cast<void**>(&originalName)) != MH_OK ||
         MH_CreateHook(reinterpret_cast<void*>(eligibility), reinterpret_cast<void*>(capture),
-                      reinterpret_cast<void**>(&originalCapture)) != MH_OK) {
+                      reinterpret_cast<void**>(&originalCapture)) != MH_OK ||
+        MH_CreateHook(filter.gate, reinterpret_cast<void*>(NativeInputFilter),
+                      &NativeFilterOriginal) != MH_OK) {
         MH_Uninitialize();
         return false;
     }
-    // Private static MinHook instance. Keep trampolines alive even on partial enable.
+    // Enable all three hooks together. Until readiness is published, they pass
+    // through the original trampolines, even if enabling only partially succeeds.
     if (MH_EnableHook(MH_ALL_HOOKS) != MH_OK) {
         MH_DisableHook(MH_ALL_HOOKS);
         return false;
     }
-    ready.store(true);
+    InterlockedExchange(&NativeIntegrationReady, 1);
     return true;
 }
 }

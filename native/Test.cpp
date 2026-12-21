@@ -1,12 +1,22 @@
 #include "Editor.h"
+#define NOMINMAX
+#include <windows.h>
 #include <cwchar>
 #include <cstdio>
+#include <limits>
+
+extern "C" bool TestInputFilter(uint32_t code);
+extern "C" void TestInputFilterGate();
+extern "C" void TestInputFilterAccept();
+extern "C" void TestInputFilterReject();
+extern "C" volatile LONG NativeIntegrationReady;
 
 #define CHECK(x) do { if (!(x)) { std::printf("Failed: %s\n", #x); return 1; } } while (0)
 namespace {
 bool reserved;
 bool originalKeys[256]{};
 bool extensions[256]{};
+bool formerlyFiltered[256]{};
 
 // Independent membership fixture from the 1.24.8.0 keyboard audit (codigos.csv).
 // Keeping the codes here allows the native test to run without the research directory.
@@ -26,8 +36,14 @@ constexpr unsigned auditedExtensions[] = {
     0x66, 0x7D, 0x7E, 0x8D, 0x93, 0x95, 0x96, 0x97, 0x99, 0x9C,
     0xA0, 0xA1, 0xA2, 0xA4, 0xAE, 0xB0, 0xB2, 0xB3, 0xB5,
 };
+constexpr unsigned auditedFiltered[] = {
+    0x3A, 0x45, 0x46, 0x70, 0x73, 0x79, 0x7B, 0x94, 0xB7, 0xC5,
+    0xDB, 0xDC, 0xDD, 0xDE, 0xDF, 0xE3, 0xE5, 0xE6, 0xE7, 0xE8,
+    0xE9, 0xEA, 0xEB, 0xEC, 0xED,
+};
 static_assert(sizeof(auditedOriginals) / sizeof(unsigned) == 80);
 static_assert(sizeof(auditedExtensions) / sizeof(unsigned) == 39);
+static_assert(sizeof(auditedFiltered) / sizeof(unsigned) == 25);
 
 bool initializeCatalogue() {
     for (unsigned code : auditedOriginals) {
@@ -36,6 +52,11 @@ bool initializeCatalogue() {
     }
     for (unsigned code : auditedExtensions) {
         if (code >= 256 || originalKeys[code] || extensions[code]) return false;
+        extensions[code] = true;
+    }
+    for (unsigned code : auditedFiltered) {
+        if (code >= 256 || originalKeys[code] || extensions[code]) return false;
+        formerlyFiltered[code] = true;
         extensions[code] = true;
     }
     return true;
@@ -54,16 +75,29 @@ int additional(void*, uint32_t) { return reserved ? 0 : -1; }
 }
 int main() {
     CHECK(initializeCatalogue());
+    unsigned originallyAdmitted = 0;
+    for (unsigned i = 0; i < 256; ++i) {
+        const bool expected = i < 0xDB && !formerlyFiltered[i];
+        CHECK(TestInputFilter(i) == expected);
+        originallyAdmitted += expected;
+    }
+    CHECK(originallyAdmitted == 209);
     // Exercise the public x64 ABI even when the optimizer can see the stub bodies.
     native::Capture volatile capture = gameCapture;
     native::Name volatile name = gameName;
+    const native::InputFilterBinding filter{
+        reinterpret_cast<void*>(TestInputFilterGate),
+        reinterpret_cast<void*>(TestInputFilterAccept),
+        reinterpret_cast<void*>(TestInputFilterReject)
+    };
     constexpr auto hash = "0C3508C6B4D0696D84423949DF9FACCB3F9C6D93833854E1E17A78D66DEFC389";
     uint32_t editor[0x134 / 4]{};
     auto& primary = editor[0x130 / 4];
     primary = 0xff;
-    CHECK(!native::install("wrong", capture, name, additional));
+    CHECK(!native::install("wrong", capture, name, additional, filter));
+    CHECK(!native::install(hash, capture, name, additional, {}));
     CHECK(!capture(editor, 0x29));
-    CHECK(native::install(hash, capture, name, additional));
+    CHECK(native::install(hash, capture, name, additional, filter));
     wchar_t out[32]{};
     for (unsigned i = 0; i < 256; ++i) {
         if (capture(editor, i) != (originalKeys[i] || extensions[i])) {
@@ -88,6 +122,8 @@ int main() {
             if (i == 0x3B) CHECK(!std::wcscmp(out, L"F1"));
             if (i == 0x9C) CHECK(!std::wcscmp(out, L"Enter (NumPad)"));
             if (i == 0xAE) CHECK(!std::wcscmp(out, L"Volume Down"));
+            if (i == 0x3A) CHECK(!std::wcscmp(out, L"Caps Lock"));
+            if (i == 0xDB) CHECK(!std::wcscmp(out, L"Left Windows"));
             CHECK(!name(editor, i, out, length));
             CHECK(name(editor, i, out, length + 1));
             primary = 0x11;
@@ -101,6 +137,27 @@ int main() {
         } else CHECK(out[0] == L'!');
     }
     CHECK(!capture(editor, 256) && !name(editor, 256, out, 32));
+    unsigned admitted = 0;
+    for (unsigned i = 0; i < 256; ++i) {
+        const bool expected = i < 0xDB || formerlyFiltered[i];
+        if (TestInputFilter(i) != expected) {
+            std::printf("Unexpected input filter result at 0x%02X\n", i);
+            return 1;
+        }
+        admitted += expected;
+    }
+    CHECK(admitted == 234);
+    CHECK(!TestInputFilter(256) && !TestInputFilter(std::numeric_limits<uint32_t>::max()));
+    // Exercise the installed detours in their inactive state as on a partial
+    // activation failure. The original trampoline must retain the old decision.
+    InterlockedExchange(&NativeIntegrationReady, 0);
+    for (unsigned i = 0; i < 256; ++i) {
+        CHECK(TestInputFilter(i) == (i < 0xDB && !formerlyFiltered[i]));
+        CHECK(capture(editor, i) == originalKeys[i]);
+        CHECK(name(editor, i, out, 32) == originalKeys[i]);
+    }
+    InterlockedExchange(&NativeIntegrationReady, 1);
+    CHECK(TestInputFilter(0x3A) && capture(editor, 0x3A));
     out[0] = L'!';
     CHECK(!name(editor, 0x29, out, 5) && out[0] == L'!');
     CHECK(name(editor, 0x29, out, 6) && !std::wcscmp(out, L"Grave"));

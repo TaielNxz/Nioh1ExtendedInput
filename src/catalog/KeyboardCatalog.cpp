@@ -7,14 +7,15 @@
 // The other components not need to know about these definitions, they only need to know about the public interface of the KeyboardCatalog class.
 namespace {
 
-// Named DirectInput codes that pass Nioh's input filter but lack an editor entry.
+// Named DirectInput codes that lack an original Nioh editor entry.
 // Sorted by key code, as verified against codigos.csv for build 1.24.8.0.
 constexpr std::uint32_t GraveCode = 0x29;
-constexpr std::array<KeyDefinition, 39> EditorExtensions{{
+constexpr std::array<KeyDefinition, 64> EditorExtensions{{
     {0x0D, "DIK_EQUALS", "Igual", "Equals"},
     {0x28, "DIK_APOSTROPHE", u8"Ap\u00f3strofo", "Apostrophe"},
     {0x29, "DIK_GRAVE", "Acento grave", "Grave"},
     {0x37, "DIK_MULTIPLY", "* (teclado num.)", "* (NumPad)"},
+    {0x3A, "DIK_CAPITAL", u8"Bloq May\u00fas", "Caps Lock"},
     {0x3B, "DIK_F1", "F1", "F1"},
     {0x3C, "DIK_F2", "F2", "F2"},
     {0x3D, "DIK_F3", "F3", "F3"},
@@ -25,6 +26,8 @@ constexpr std::array<KeyDefinition, 39> EditorExtensions{{
     {0x42, "DIK_F8", "F8", "F8"},
     {0x43, "DIK_F9", "F9", "F9"},
     {0x44, "DIK_F10", "F10", "F10"},
+    {0x45, "DIK_NUMLOCK", "Bloq Num", "Num Lock"},
+    {0x46, "DIK_SCROLL", "Bloq Despl", "Scroll Lock"},
     {0x4A, "DIK_SUBTRACT", "- (teclado num.)", "- (NumPad)"},
     {0x4E, "DIK_ADD", "+ (teclado num.)", "+ (NumPad)"},
     {0x57, "DIK_F11", "F11", "F11"},
@@ -32,10 +35,15 @@ constexpr std::array<KeyDefinition, 39> EditorExtensions{{
     {0x64, "DIK_F13", "F13", "F13"},
     {0x65, "DIK_F14", "F14", "F14"},
     {0x66, "DIK_F15", "F15", "F15"},
+    {0x70, "DIK_KANA", "Kana", "Kana"},
+    {0x73, "DIK_ABNT_C1", "ABNT C1", "ABNT C1"},
+    {0x79, "DIK_CONVERT", "Convertir", "Convert"},
+    {0x7B, "DIK_NOCONVERT", "No convertir", "No Convert"},
     {0x7D, "DIK_YEN", "Yen", "Yen"},
     {0x7E, "DIK_ABNT_C2", "ABNT C2", "ABNT C2"},
     {0x8D, "DIK_NUMPADEQUALS", "= (teclado num.)", "= (NumPad)"},
     {0x93, "DIK_UNDERLINE", "Guion bajo", "Underscore"},
+    {0x94, "DIK_KANJI", "Kanji", "Kanji"},
     {0x95, "DIK_STOP", "Detener", "Stop"},
     {0x96, "DIK_AX", "AX", "AX"},
     {0x97, "DIK_UNLABELED", "Sin etiqueta", "Unlabeled"},
@@ -50,6 +58,23 @@ constexpr std::array<KeyDefinition, 39> EditorExtensions{{
     {0xB2, "DIK_WEBHOME", "Inicio web", "Web Home"},
     {0xB3, "DIK_NUMPADCOMMA", ", (teclado num.)", ", (NumPad)"},
     {0xB5, "DIK_DIVIDE", "/ (teclado num.)", "/ (NumPad)"},
+    {0xB7, "DIK_SYSRQ", "Impr Pant", "Print Screen"},
+    {0xC5, "DIK_PAUSE", "Pausa", "Pause"},
+    {0xDB, "DIK_LWIN", "Windows izq.", "Left Windows"},
+    {0xDC, "DIK_RWIN", "Windows der.", "Right Windows"},
+    {0xDD, "DIK_APPS", u8"Men\u00fa contextual", "Application Menu"},
+    {0xDE, "DIK_POWER", "Encendido", "Power"},
+    {0xDF, "DIK_SLEEP", "Suspender", "Sleep"},
+    {0xE3, "DIK_WAKE", "Reactivar", "Wake"},
+    {0xE5, "DIK_WEBSEARCH", "Buscar web", "Web Search"},
+    {0xE6, "DIK_WEBFAVORITES", "Favoritos web", "Web Favorites"},
+    {0xE7, "DIK_WEBREFRESH", "Actualizar web", "Web Refresh"},
+    {0xE8, "DIK_WEBSTOP", "Detener web", "Web Stop"},
+    {0xE9, "DIK_WEBFORWARD", "Avanzar web", "Web Forward"},
+    {0xEA, "DIK_WEBBACK", "Retroceder web", "Web Back"},
+    {0xEB, "DIK_MYCOMPUTER", "Mi PC", "My Computer"},
+    {0xEC, "DIK_MAIL", "Correo", "Mail"},
+    {0xED, "DIK_MEDIASELECT", "Selector multimedia", "Media Select"},
 }};
 
 // This array contains all the original keys in the keyboard catalog in the Base Game.

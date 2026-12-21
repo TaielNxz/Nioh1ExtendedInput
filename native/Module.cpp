@@ -73,16 +73,31 @@ DWORD WINAPI start(void* module) {
         report(self, "Inactive: editor signature mismatch.");
         return 0;
     }
+    native::InputFilterBinding filter{base + 0xE62FEB, base + 0xE63017, base + 0xE6303F};
+    // Verify the event-code load, entire old gate and both native continuations.
+    if (!matches(base + 0xE62FE0, "\x8b\xc2\x4c\x8d\x04\x40\x42\x8b\x4c\xc4\x40", 11) ||
+        !matches(base + 0xE62FEB,
+                 "\x8d\x41\xc6\x83\xf8\x39\x77\x06\x49\x0f\xa3\xc1\x72\x46"
+                 "\x8d\x41\x87\x83\xf8\x3e\x77\x06\x49\x0f\xa3\xc2\x72\x38"
+                 "\x81\xf9\xc5\x00\x00\x00\x74\x30\x81\xf9\xdb\x00\x00\x00\x73\x28", 44) ||
+        !matches(base + 0xE63017,
+                 "\x42\x0f\xb6\x44\xc4\x44\x88\x44\x19\x01\x42\x8b\x44\xc4\x40"
+                 "\x42\x38\x6c\xc4\x44\x7d\x0a\xc6\x84\x18\x01\x01\x00\x00\x01"
+                 "\xeb\x08\xc6\x84\x18\x01\x02\x00\x00\x01", 40) ||
+        !matches(base + 0xE6303F, "\xff\xc2\x3b\x54\x24\x30\x72\x99", 8)) {
+        report(self, "Inactive: keyboard event filter signature mismatch.");
+        return 0;
+    }
     HMODULE pinned{};
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
                              reinterpret_cast<LPCWSTR>(self), &pinned) ||
         !native::install(hash, reinterpret_cast<native::Capture>(capture),
                          reinterpret_cast<native::Name>(name),
-                         reinterpret_cast<native::AdditionalIndex>(classify))) {
+                         reinterpret_cast<native::AdditionalIndex>(classify), filter)) {
         report(self, "Inactive: native editor activation failed.");
         return 0;
     }
-    report(self, "Active: stage 1 primary keyboard catalogue and labels.");
+    report(self, "Active: stage 2 full named keyboard catalogue and event filter.");
     return 0;
 }
 }
