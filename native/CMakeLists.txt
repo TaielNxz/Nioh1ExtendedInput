@@ -19,6 +19,5 @@ add_custom_command(TARGET NativeGrave POST_BUILD COMMAND ${CMAKE_COMMAND} -E cop
 if(BUILD_TESTING)
     add_executable(NativeEditorTest Test.cpp)
     target_link_libraries(NativeEditorTest PRIVATE NativeEditor)
-    add_test(NAME NativeEditorTest COMMAND NativeEditorTest
-        "${CMAKE_CURRENT_SOURCE_DIR}/../../../research/knowledge-base/paso-3/entrada/teclado/codigos.csv")
+    add_test(NAME NativeEditorTest COMMAND NativeEditorTest)
 endif()

@@ -1,9 +1,6 @@
 #include "Editor.h"
 #include <cwchar>
 #include <cstdio>
-#include <fstream>
-#include <sstream>
-#include <string>
 
 #define CHECK(x) do { if (!(x)) { std::printf("Failed: %s\n", #x); return 1; } } while (0)
 namespace {
@@ -11,28 +8,37 @@ bool reserved;
 bool originalKeys[256]{};
 bool extensions[256]{};
 
-bool readCatalogue(const char* path) {
-    std::ifstream input(path);
-    std::string row;
-    if (!std::getline(input, row)) return false;
-    unsigned rows = 0, originals = 0, added = 0;
-    while (std::getline(input, row)) {
-        std::istringstream fields(row);
-        std::string hex, identifier, aliases, event, editor;
-        if (!std::getline(fields, hex, ',') ||
-            !std::getline(fields, identifier, ',') ||
-            !std::getline(fields, aliases, ',') ||
-            !std::getline(fields, event, ',') ||
-            !std::getline(fields, editor, ',')) return false;
-        auto code = std::stoul(hex, nullptr, 16);
-        if (code != rows || code >= 256) return false;
-        originalKeys[code] = editor == "1";
-        extensions[code] = !identifier.empty() && event == "1" && editor == "0";
-        originals += originalKeys[code];
-        added += extensions[code];
-        ++rows;
+// Independent membership fixture from the 1.24.8.0 keyboard audit (codigos.csv).
+// Keeping the codes here allows the native test to run without the research directory.
+constexpr unsigned auditedOriginals[] = {
+    0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A,
+    0x0B, 0x0C, 0x0E, 0x0F, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15,
+    0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F,
+    0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x2A, 0x2B,
+    0x2C, 0x2D, 0x2E, 0x2F, 0x30, 0x31, 0x32, 0x33, 0x34, 0x35,
+    0x36, 0x38, 0x39, 0x47, 0x48, 0x49, 0x4B, 0x4C, 0x4D, 0x4F,
+    0x50, 0x51, 0x52, 0x53, 0x56, 0x90, 0x91, 0x92, 0x9D, 0xB8,
+    0xC7, 0xC8, 0xC9, 0xCB, 0xCD, 0xCF, 0xD0, 0xD1, 0xD2, 0xD3,
+};
+constexpr unsigned auditedExtensions[] = {
+    0x0D, 0x28, 0x29, 0x37, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F, 0x40,
+    0x41, 0x42, 0x43, 0x44, 0x4A, 0x4E, 0x57, 0x58, 0x64, 0x65,
+    0x66, 0x7D, 0x7E, 0x8D, 0x93, 0x95, 0x96, 0x97, 0x99, 0x9C,
+    0xA0, 0xA1, 0xA2, 0xA4, 0xAE, 0xB0, 0xB2, 0xB3, 0xB5,
+};
+static_assert(sizeof(auditedOriginals) / sizeof(unsigned) == 80);
+static_assert(sizeof(auditedExtensions) / sizeof(unsigned) == 39);
+
+bool initializeCatalogue() {
+    for (unsigned code : auditedOriginals) {
+        if (code >= 256 || originalKeys[code]) return false;
+        originalKeys[code] = true;
     }
-    return rows == 256 && originals == 80 && added == 39;
+    for (unsigned code : auditedExtensions) {
+        if (code >= 256 || originalKeys[code] || extensions[code]) return false;
+        extensions[code] = true;
+    }
+    return true;
 }
 
 __declspec(noinline) bool gameCapture(void*, uint32_t key) {
@@ -46,8 +52,8 @@ __declspec(noinline) bool gameName(void*, uint32_t key, wchar_t* out, size_t cap
 }
 int additional(void*, uint32_t) { return reserved ? 0 : -1; }
 }
-int main(int argc, char* argv[]) {
-    CHECK(argc == 2 && readCatalogue(argv[1]));
+int main() {
+    CHECK(initializeCatalogue());
     // Exercise the public x64 ABI even when the optimizer can see the stub bodies.
     native::Capture volatile capture = gameCapture;
     native::Name volatile name = gameName;
