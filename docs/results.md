@@ -221,7 +221,7 @@ The installed diagnostic DLL matched the verified build, and the game
 executable hash remained unchanged. The observations are asynchronous samples,
 so they establish button delivery and steady-state identity rather than exact
 per-frame timing. Native editor assignment, action execution, and persistence
-for the two new mouse controls remain to be verified.
+for the two new mouse controls were outside the scope of these diagnostic runs.
 
 ### Mouse selector extension model
 
@@ -240,11 +240,11 @@ The existing nine selectors remain the responsibility of the native game.
 A read-only Ghidra audit of the verified game confirmed distinct capture,
 state, release, activation, label and binding-priority consumers. The native
 binding accessor stores a full 32-bit mouse selector; disk persistence for
-new values has not been tested. Three consumers index the original mouse
+new values had not been tested at this stage. Three consumers index the original mouse
 label table. The binding-priority routine initializes nine available flags
 and consults them across its two passes. Those native boundaries must be
 handled together before exposing the proposed selectors in the game.
-The local model is currently exercised by tests and does not activate new
+At this stage, the local model was exercised by tests and did not activate new
 controls in the installed module.
 
 ### Native X1 and X2 integration
