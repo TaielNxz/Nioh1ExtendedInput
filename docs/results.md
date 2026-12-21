@@ -160,6 +160,47 @@ The static `Nioh1ExtendedInputSdk` library exposes the bridge through a versione
 
 The installed executable's SHA-256 remained identical to the verified Nioh 1.24.8.0 baseline. The SDK has been validated with its standalone C reference client. An actual Nioh editor host implementation remains pending.
 
+## MinHook v1.3.4 dependency validation (2026-12-21)
+
+The native build now uses the official MinHook v1.3.4 source archive through CMake FetchContent. The previously used workspace copy differed from the official release in 13 files beyond line-ending changes, including native library source files. Both sources report 1.3.3 in their CMake version variables, so the release archive and its SHA-256 identify the dependency.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Official MinHook v1.3.4 source archive | `1AEBEAE4CA898330C507860ACC2FCA2EB335FE446A3A2B8444C3BF8B2660A14E` |
+| Tested NativeGrave.dll (44,032 bytes) | `A719A8A969310733FEF7771DD8A62F11F4895D8B3A24AB10F8AE9058A9461B70` |
+
+### Build and automated tests
+
+From a clean checkout in an x64 MSVC development shell:
+
+```powershell
+cmake -S native -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/native
+ctest --test-dir build/native --output-on-failure
+```
+
+| Check | Result |
+| --- | --- |
+| Previous workspace-relative configuration from a clean copy | Failed because the external dependency directory was absent |
+| Clean configure with automatic HTTPS download and archive hash verification | Passed |
+| Clean Release x64 build and CTest | 8/8 passed |
+| Independent clean offline build with the extracted official source and `FETCHCONTENT_FULLY_DISCONNECTED=ON` | 8/8 passed |
+| Static MinHook linkage and official license copied to the build output | Passed |
+| Formal resilience and reliability review | Approved, zero findings |
+
+MinHook's upstream CMake project emits a compatibility deprecation warning. Configuration and compilation succeeded with the tested toolchain.
+
+### Live validation
+
+The updated module was installed with the previous working DLL and license backed up. The user tested the extended keyboard bindings in Nioh 1.24.8.0, confirmed that assigned actions worked in gameplay, restarted the game, and confirmed that the assignments persisted and remained functional.
+
+```text
+PID 18536: Active: stage 2 full named keyboard catalogue and event filter.
+PID 38368: Active: stage 2 full named keyboard catalogue and event filter.
+```
+
+The loader completed module loading in the restarted session at 11:34:49 local time. The activation log reports no errors for either session. The installed module hash matched the tested build, and the game executable hash remained unchanged. The logs establish activation; assignment, gameplay and persistence were confirmed by the user. Individual physical tests of keys unavailable on the user's keyboard remain outstanding.
+
 ## API references
 
 - [DirectInput buffered keyboard data](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee416238(v=vs.85))
