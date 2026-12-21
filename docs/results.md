@@ -247,6 +247,34 @@ handled together before exposing the proposed selectors in the game.
 The local model is currently exercised by tests and does not activate new
 controls in the installed module.
 
+### Native X1 and X2 integration
+
+The subsequent native adapter integrates mouse selectors 9 and 10 into the
+editor capture, input queries, label formatting, and modifier-priority
+arbitration paths. It preserves the original nine selectors and rejects
+unsupported values before accessing the extended priority storage.
+
+| Check | Result |
+| --- | --- |
+| Release x64 test suite, including mouse native fixtures | 10/10 passed |
+| Executable signature comparison | 18/18 matched |
+| Independent verification of native priority activation | Passed after correcting the in-flight readiness transition |
+| Formal review of the mouse integration | Approved after correcting and validating the two inline label paths |
+| Live editor assignment and Mouse X1 / Mouse X2 labels | Passed |
+| Live gameplay and modifier combinations | Passed |
+| Live persistence and gameplay after restart | Confirmed by the user |
+
+Tested module SHA-256:
+`1884B4A4049024D9E7628D7CF2FA215F9C787ADA203F3EF766AAEFC622BF11C9`.
+
+The activation log reported the keyboard and mouse integrations active for
+game processes 42076 and 2176. The installed module hash matched the tested
+build, and the original Nioh 1.24.8.0 executable hash remained unchanged.
+The logs establish successful activation. The individual bindings, their
+labels, gameplay behavior with modifiers, and persistence after restarting
+were confirmed by the user. Dedicated focus-change and conflict edge case
+tests have not been separately recorded.
+
 ## API references
 
 - [DirectInput buffered keyboard data](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee416238(v=vs.85))
