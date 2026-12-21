@@ -61,7 +61,7 @@ if(BUILD_TESTING)
         target_compile_options(KeyboardCatalogTest PRIVATE /W4 /permissive- /utf-8)
     endif()
     add_test(NAME KeyboardCatalogTest COMMAND KeyboardCatalogTest
-        "${CMAKE_CURRENT_SOURCE_DIR}/../../research/knowledge-base/paso-3/entrada/teclado/codigos.csv")
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/codigos.csv")
 
     add_executable(EditorCatalogAdapterTest tests/EditorCatalogAdapterTest.cpp)
     target_link_libraries(EditorCatalogAdapterTest PRIVATE EditorCatalogAdapter)

@@ -1,0 +1,168 @@
+# Proof-of-concept results
+
+## Prior static evidence
+
+The knowledge base records 256 keyboard indices and an 80-code editor catalogue. `DIK_GRAVE` (`0x29`) has a DirectInput descriptor, passes the main event filter, and is excluded by the editor's catalogue. The studied assignment structures store a primary key as a DWORD and the studied gameplay queries read that value. The examined persistence route could retain an out-of-catalogue primary key under the conditions documented there. The displayed name remains unresolved for `0x29`.
+
+- [Keyboard catalogue and input paths](../../../research/knowledge-base/paso-3/entrada/teclado/Teclado-Nioh-1.md)
+- [Assignment paths](../../../research/knowledge-base/paso-3/entrada/asignaciones.md)
+- [Persistence and display](../../../research/knowledge-base/paso-3/entrada/teclado/persistencia/Persistencia-Nioh-1.md)
+- [Outstanding keyboard verification](../../../research/to-verify/teclado.md)
+- [Mod loader compatibility](../../../research/to-verify/loader.md)
+
+The static evidence supports the candidate's plausibility. It does not establish physical input reception, gameplay behavior, or save/reload success.
+
+## Observed implementation checks
+
+| Check | Result |
+| --- | --- |
+| Windows SDK 10.0.26100.0 header | `DIK_GRAVE=0x29`, `DIK_W=0x11`, `DIK_BACKSLASH=0x2B`, `DIK_OEM_102=0x56` |
+| Initial state-machine test before implementation | Failed as expected for missing press/release transitions |
+| Release x64 build, MSVC 19.52.37029, CMake 4.3.1 and Ninja | Passed |
+| `RemapStateTest` | Passed press/hold/release, rearm, focus/input loss, pre-held target, failed press and failed release scenarios |
+| `KeyboardOpenTest` | Passed buffered foreground configuration and background keyboard acquisition and state read |
+| Diagnostic application startup | Initialized DirectInput and created the CSV. The automated launch did not obtain foreground focus |
+| Physical `DIK_GRAVE` press/release | One complete pair in the user-provided diagnostic CSV |
+| Remapped action in Nioh 1.24.8.0 | User reported that both `DIK_GRAVE` and physical `W` move the character forward |
+
+The final CTest run reported 2/2 tests passed. The standalone diagnostic startup produced these CSV lines before the smoke-test process was closed.
+
+```csv
+kind,timestamp_ms,sequence,offset,data,edge
+initialized,,,,,
+```
+
+No physical-key event was observed in that automated launch. No Nioh process was running during the checks.
+
+The repository-level native review preflight could not start because the existing untracked `dependencies/MinHook` directory contains its own Git repository. The project-level build and test results are available independently of that preflight.
+
+## User-provided diagnostic run
+
+The file `build/directinput-31192-37638109.csv` records one complete pair of candidate events with consecutive sequence numbers.
+
+```csv
+event,37638703,161,0x29,0x80,down
+event,37638781,162,0x29,0x00,up
+```
+
+The offset matches `DIK_GRAVE`. The high bit of `dwData` is set on press and clear on release. The reported timestamps are 78 ms apart. No overflow or input-loss records appear in the supplied snapshot. The run includes three focus losses and four acquisitions, with the candidate events occurring before the first focus loss.
+
+This confirms one complete candidate transition pair on the user's system. Ten repetitions, a sustained hold, the W control event, and the keyboard model and layout remain undocumented.
+
+## User-reported gameplay result
+
+The user ran the external remapper with Nioh open and reported that the character moves forward with either `DIK_GRAVE` or the physical `W` key. This establishes the basic external mapping on the tested system. The accepted transition counters, movement release, focus-change behavior, and disable behavior have not yet been recorded from this gameplay session.
+
+## User-reported original editor baseline
+
+With the game open normally, the user tested the original controls editor and reported that `DIK_GRAVE` was not recognized while `W` was recognized. This is consistent with the documented catalogue restriction and establishes a baseline for comparison with a future editor extension. The installed `nioh.exe` product version and SHA-256 were checked again and match the verified Steam 1.24.8.0 build.
+
+## Dynamic verification checklist
+
+| Observation | Evidence | Status |
+| --- | --- | --- |
+| Physical candidate emits `0x29` | User-provided diagnostic CSV, one pair | Passed for one press; keyboard model and layout pending |
+| Press and release are both received | `0x80` down, `0x00` up, 78 ms apart | Passed for one pair; repetitions and sustained hold pending |
+| `DIK_W` control emits `0x11` | Diagnostic CSV | Pending |
+| Original controls editor recognizes `W` and rejects `DIK_GRAVE` | User-reported in-game editor test | Confirmed by user |
+| Candidate causes the existing movement action | User reported forward movement with both keys | Passed for the reported test; transition counters pending |
+| Movement stops when the candidate is released | In-game observation during repeated presses and a hold | Pending |
+| Refocus and disable are reversible | Counters, in-game observations after focus change and closure | Pending |
+
+## Native, independently assignable input
+
+The external mapping is a functional experiment and leaves the documented editor restriction intact. A native extension would need a supported route for accepting the additional key in the editor, providing its localized display name, respecting profile and conflict validation, and confirming persistence and action dispatch during execution. The installed NativeModLoader was identified by an exact match with the published binary hash. Its editor extension interface remains unverified. No native extension was installed or exercised in this proof of concept.
+
+### Independent extended catalogue model
+
+The C++17 `KeyboardCatalog` library provides per-instance registration for the sole extension, `DIK_GRAVE` (`0x29`), with the prototype labels `Acento grave` and `Grave`. The original 80 entries were transcribed from the verified catalogue. The lookup uses numeric codes, so identical display labels remain distinct entries.
+
+| Check | Result |
+| --- | --- |
+| Test with the original catalogue and registration unimplemented | Failed on registration, entry count, and candidate lookup as expected |
+| All 256 lookup results and original identifiers and localized labels, before and after registration | Passed |
+| Exclusive extension increases the size from 80 to 81 | Passed |
+| Candidate lookup returns its own code, identifier and labels | Passed |
+| Repeated registration, invalid codes and independent instances | Passed |
+| Final x64 Release CTest suite | 3/3 tests passed |
+
+These results verify the catalogue model and its interface outside the game. Connecting it to Nioh's editor and validating assignment, conflict resolution and persistence during execution remain pending.
+
+### Independent editor adapter
+
+`EditorCatalogAdapter` consumes the catalogue and host-provided capture decisions and display labels. It provides an extension result for a registered primary `DIK_GRAVE` only when the supplied product version and SHA-256 match the verified executable. Spanish and English labels come from `KeyboardCatalog`; unsupported languages retain the host label or absence of a label.
+
+| Check | Result |
+| --- | --- |
+| Initial adapter test before implementing compatibility and extension behavior | Failed as expected |
+| Exact version and digest, including lowercase digest | Passed |
+| Different version, different digest, and missing digest | Passed host-preserving behavior |
+| All 256 indices across primary, additional, and other roles | Passed before and after registration |
+| Spanish and English name resolution; unsupported-language fallback | Passed |
+| Original host decisions and labels, including unavailable and out-of-range codes | Passed |
+| Final x64 Release CTest suite | 4/4 tests passed |
+
+The tests use a simulated host and exercise the independent adapter contract. The native editor integration service, runtime assignment, validation of conflicts, and persistence remain pending.
+
+### Explicit callback host
+
+`EditorCallbackHost` models the editor queries through an explicit pair of callbacks. The host starts with original catalogue-based callbacks. Activation verifies the build identity, registers `DIK_GRAVE`, and routes both queries through the independent adapter. Deactivation restores the original callback pair and resets the extended catalogue.
+
+| Check | Result |
+| --- | --- |
+| Initial host test before activation implementation | Failed on activation, candidate availability, and deactivation as expected |
+| Initial inactive host and all original capture and name queries | Passed |
+| Activation exposes only primary `DIK_GRAVE` and its Spanish and English names | Passed |
+| All 256 codes across primary, additional, and other roles and three language cases | Passed in both callback states |
+| Repeated activation/deactivation, reactivation, and independent host instances | Passed |
+| Incompatible identity retains the original callback table | Passed |
+| Final x64 Release CTest suite | 5/5 tests passed |
+
+The host validates callback dispatch and the activation/deactivation lifecycle in a project-owned environment. These checks do not establish a native editor integration point in Nioh.
+
+### Editor bridge contract
+
+`EditorBridgeHost` defines the host-provided build identity and paired query registration. `EditorBridge` owns the extension catalogue and its adapter, validates the host identity at activation, and registers both capture and label callbacks as one provider. The host accepts or rejects the provider as a unit. Identity-specific unregistration and bridge destruction restore the original queries without detaching another provider. The existing callback host implements this contract and uses it for its established activation entry points.
+
+| Check | Result |
+| --- | --- |
+| Initial bridge test with unimplemented activation | Failed on registration and lifecycle as expected |
+| Build identity supplied by the host and stored independently of the caller's strings | Passed |
+| Registration of both queries and restoration on deactivation | Passed |
+| Rejected registration leaves the current provider active; rejected bridge can retry after release | Passed |
+| Unrelated unregistration and rejected bridge destruction preserve the owning provider | Passed |
+| Owning bridge destruction restores baseline queries | Passed |
+| Incompatible host build stays unextended | Passed |
+| Final x64 Release CTest suite, including the original callback host tests | 6/6 tests passed |
+
+The verified SHA-256 of the installed `nioh.exe` was checked before and after these standalone tests and remained unchanged. The contract has been exercised through a project-owned host. A compatible native editor registration service remains an external integration dependency.
+
+### Native integration readiness
+
+The standalone callback host test was rerun successfully. A read-only check of the installed game confirmed product version `1.24.8.0`, a SHA-256 match with the verified game build, and a SHA-256 match between the installed loader and the binary identified by the Perfect Guard author.
+
+The remaining dependency is a compatible editor extension contract providing the primary-key eligibility and display-name queries. The available loader documentation establishes module loading; it does not establish these editor services. Native editor integration remains unverified.
+
+### Independent SDK V1
+
+The static `Nioh1ExtendedInputSdk` library exposes the bridge through a versioned C ABI. Its reference client is compiled as C and supplies an explicit host registration table. The SDK owns the copied build identity and each session's bridge, while the host supplies the original query decisions and labels.
+
+| Check | Result |
+| --- | --- |
+| Initial C-client test against unimplemented SDK session creation | Failed as expected |
+| C compilation and linking against the C++ SDK | Passed |
+| V1 version negotiation and incomplete or invalid host tables | Passed |
+| Exclusive primary `DIK_GRAVE` query results and native label fallbacks | Passed |
+| Rejected registration, retry, repeated activation/deactivation, and competing sessions | Passed |
+| Destruction unregisters only the owning session | Passed |
+| Incompatible build identity, copied metadata lifetime and null handles | Passed |
+| Final x64 Release CTest suite | 7/7 tests passed |
+
+The installed executable's SHA-256 remained identical to the verified Nioh 1.24.8.0 baseline. The SDK has been validated with its standalone C reference client. An actual Nioh editor host implementation remains pending.
+
+## API references
+
+- [DirectInput buffered keyboard data](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee416238(v=vs.85))
+- [DirectInput cooperative levels](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee417921(v=vs.85))
+- [SendInput](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput)
+- [KEYBDINPUT](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-keybdinput)
