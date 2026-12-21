@@ -30,17 +30,20 @@ if(MSVC)
     target_compile_options(Nioh1ExtendedInputSdk PRIVATE /W4 /permissive- /utf-8)
 endif()
 
+set(KEY_ASSIGNMENT_EXPERIMENT "${CMAKE_CURRENT_SOURCE_DIR}/experiments/01_fist-key-assignation")
 if(WIN32)
-    add_library(InputSupport STATIC src/common/Keyboard.cpp src/common/Window.cpp)
-    target_include_directories(InputSupport PUBLIC src/common)
+    add_library(InputSupport STATIC
+        "${KEY_ASSIGNMENT_EXPERIMENT}/common/Keyboard.cpp"
+        "${KEY_ASSIGNMENT_EXPERIMENT}/common/Window.cpp")
+    target_include_directories(InputSupport PUBLIC "${KEY_ASSIGNMENT_EXPERIMENT}/common")
     target_compile_features(InputSupport PUBLIC cxx_std_17)
     target_compile_definitions(InputSupport PUBLIC UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX DIRECTINPUT_VERSION=0x0800)
     target_link_libraries(InputSupport PUBLIC dinput8 dxguid user32 gdi32)
 
-    add_executable(Nioh1InputProbe WIN32 src/diagnostic/Main.cpp)
+    add_executable(Nioh1InputProbe WIN32 "${KEY_ASSIGNMENT_EXPERIMENT}/diagnostic/Main.cpp")
     target_link_libraries(Nioh1InputProbe PRIVATE InputSupport)
 
-    add_executable(Nioh1ExtendedInput WIN32 src/remapper/Main.cpp)
+    add_executable(Nioh1ExtendedInput WIN32 "${KEY_ASSIGNMENT_EXPERIMENT}/remapper/Main.cpp")
     target_link_libraries(Nioh1ExtendedInput PRIVATE InputSupport)
 
     if(MSVC)
@@ -90,7 +93,7 @@ if(BUILD_TESTING)
     add_test(NAME Nioh1ExtendedInputSdkTest COMMAND Nioh1ExtendedInputSdkTest)
 
     add_executable(RemapStateTest tests/RemapStateTest.cpp)
-    target_include_directories(RemapStateTest PRIVATE src/remapper)
+    target_include_directories(RemapStateTest PRIVATE "${KEY_ASSIGNMENT_EXPERIMENT}/remapper")
     target_compile_features(RemapStateTest PRIVATE cxx_std_17)
     add_test(NAME RemapStateTest COMMAND RemapStateTest)
 

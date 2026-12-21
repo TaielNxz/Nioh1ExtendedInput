@@ -6,7 +6,6 @@
 namespace {
 constexpr std::string_view SupportedProductVersion = "1.24.8.0";
 constexpr std::string_view SupportedSha256 = "0C3508C6B4D0696D84423949DF9FACCB3F9C6D93833854E1E17A78D66DEFC389";
-constexpr std::uint32_t GraveCode = 0x29;
 // Checks if the provided game build identity matches the SupportedProductVersion and SupportedSha256.
 bool matchesBuild(GameBuildIdentity build) noexcept {
     return  build.productVersion == SupportedProductVersion &&
@@ -57,13 +56,11 @@ EditorCatalogAdapter::Label EditorCatalogAdapter::displayName(std::uint32_t code
 // Check if...
 // a. the adapter is compatible with the game build.
 // b. If the role of the key is Primary.
-// c. If the key code matches the GraveCode (0x29).
-// d. If the key is registered in the catalog.
+// c. If the key is registered as an extension in the catalog.
 const KeyDefinition* EditorCatalogAdapter::registeredPrimary(std::uint32_t code, EditorKeyRole role) const noexcept {
     if (
         !compatible_ || 
-        role != EditorKeyRole::Primary || 
-        code != GraveCode
+        role != EditorKeyRole::Primary
     ) return nullptr;
-    return catalog_.find(code);
+    return catalog_.findExtension(code);
 }

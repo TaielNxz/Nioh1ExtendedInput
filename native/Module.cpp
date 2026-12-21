@@ -82,7 +82,7 @@ DWORD WINAPI start(void* module) {
         report(self, "Inactive: native editor activation failed.");
         return 0;
     }
-    report(self, "Active: primary DIK_GRAVE and Grave label.");
+    report(self, "Active: stage 1 primary keyboard catalogue and labels.");
     return 0;
 }
 }

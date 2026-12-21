@@ -12,7 +12,7 @@ bool EditorBridge::activate() noexcept {
 
     adapter_.emplace(catalog_, host_.buildIdentity());
 
-    if (!adapter_->isCompatible() || !catalog_.registerGrave()) {
+    if (!adapter_->isCompatible() || !catalog_.registerEditorExtensions()) {
         adapter_.reset();
         return false;
     }

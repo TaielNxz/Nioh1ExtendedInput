@@ -23,18 +23,16 @@ struct KeyDefinition {
 
 
 // This class represents a catalog of keyboard keys, allowing for the registration and retrieval of key definitions based on their DirectInput key codes (DIK_*).
-// Has 3 public operations:
-//   1. registerGrave(): Registers the DIK_GRAVE key for the first time and returns true. If the key is already registered, it returns false.
-//   2. size(): Returns the number of registered keys in the catalog.
-//   3. find(std::uint32_t code): Finds and returns the KeyDefinition associated of a key code.
-// And 1 private attribute:
-//   -  graveRegistered_: A boolean flag indicating whether the DIK_GRAVE key is registered.
+// The original catalogue is always available. Extensions are registered per instance.
 class KeyboardCatalog {
 public:
     bool registerGrave() noexcept;
+    bool registerEditorExtensions() noexcept;
     std::size_t size() const noexcept;
     const KeyDefinition* find(std::uint32_t code) const noexcept;
+    const KeyDefinition* findExtension(std::uint32_t code) const noexcept;
 
 private:
     bool graveRegistered_ = false;
+    bool editorExtensionsRegistered_ = false;
 };

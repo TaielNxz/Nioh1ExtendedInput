@@ -1,20 +1,23 @@
 #include "Editor.h"
 #include "Nioh1ExtendedInputSdk.h"
 #include <MinHook.h>
+#include <array>
 #include <atomic>
 #include <cstring>
 
 namespace native {
 namespace {
-constexpr uint32_t grave = 0x29;
 Capture originalCapture;
 Name originalName;
 AdditionalIndex additionalIndex;
 std::atomic<bool> ready{false};
-wchar_t label[32];
-size_t labelSize;
+struct ExtensionLabel {
+    wchar_t text[32]{};
+    size_t size{};
+};
+std::array<ExtensionLabel, 256> labels;
 
-// Resolve the one invariant SDK result before installing either callback.
+// Resolve invariant SDK results before installing either callback.
 // The SDK is single-threaded. No game thread receives a borrowed view.
 struct Provider {
     const N1EI_QueryCallbacksV1* queries{};
@@ -29,24 +32,32 @@ struct Provider {
         if (slot == value) slot = nullptr;
     }
     bool resolve() const {
-        if (!queries || !queries->can_capture(queries->context, grave, N1EI_ROLE_PRIMARY, 0))
-            return false;
-        const auto text = queries->display_name(queries->context, grave, N1EI_ROLE_PRIMARY,
-                                                 N1EI_LANGUAGE_ENGLISH, {});
-        if (!text.data || !text.length || text.length >= sizeof(label)/sizeof(*label)) return false;
-        int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data,
-                                        static_cast<int>(text.length), label, 31);
-        if (!count) return false;
-        label[count] = 0;
-        labelSize = count + 1;
-        return true;
+        if (!queries) return false;
+        labels = {};
+        bool resolved = false;
+        for (uint32_t code = 0; code < labels.size(); ++code) {
+            if (!queries->can_capture(queries->context, code, N1EI_ROLE_PRIMARY, 0)) continue;
+            const auto text = queries->display_name(queries->context, code, N1EI_ROLE_PRIMARY,
+                                                     N1EI_LANGUAGE_ENGLISH, {});
+            auto& label = labels[code];
+            const auto capacity = sizeof(label.text) / sizeof(*label.text);
+            if (!text.data || !text.length || text.length >= capacity) return false;
+            int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data,
+                                            static_cast<int>(text.length), label.text,
+                                            static_cast<int>(capacity - 1));
+            if (!count) return false;
+            label.text[count] = 0;
+            label.size = static_cast<size_t>(count) + 1;
+            resolved = true;
+        }
+        return resolved;
     }
 };
 
 bool capture(void* editor, uint32_t code) {
     const bool active = ready.load();
     if (originalCapture(editor, code)) return true;
-    if (!active || code != grave || !editor) return false;
+    if (!active || code >= labels.size() || !labels[code].size || !editor) return false;
     uint32_t primary;
     std::memcpy(&primary, static_cast<const char*>(editor) + 0x130, sizeof primary);
     // Same classification used downstream by the editor for its three modifiers.
@@ -56,8 +67,10 @@ bool capture(void* editor, uint32_t code) {
 bool name(void* editor, uint32_t code, wchar_t* out, size_t capacity) {
     const bool active = ready.load();
     if (originalName(editor, code, out, capacity)) return true;
-    if (!active || code != grave || !out || capacity < labelSize) return false;
-    std::memcpy(out, label, labelSize * sizeof(wchar_t));
+    if (!active || code >= labels.size() || !out) return false;
+    const auto& label = labels[code];
+    if (!label.size || capacity < label.size) return false;
+    std::memcpy(out, label.text, label.size * sizeof(wchar_t));
     return true;
 }
 }

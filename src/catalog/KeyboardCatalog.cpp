@@ -7,8 +7,50 @@
 // The other components not need to know about these definitions, they only need to know about the public interface of the KeyboardCatalog class.
 namespace {
 
-// Represents the definition of the DIK_GRAVE key in the keyboard catalog.
-constexpr KeyDefinition GraveKey{0x29, "DIK_GRAVE", "Acento grave", "Grave"};
+// Named DirectInput codes that pass Nioh's input filter but lack an editor entry.
+// Sorted by key code, as verified against codigos.csv for build 1.24.8.0.
+constexpr std::uint32_t GraveCode = 0x29;
+constexpr std::array<KeyDefinition, 39> EditorExtensions{{
+    {0x0D, "DIK_EQUALS", "Igual", "Equals"},
+    {0x28, "DIK_APOSTROPHE", u8"Ap\u00f3strofo", "Apostrophe"},
+    {0x29, "DIK_GRAVE", "Acento grave", "Grave"},
+    {0x37, "DIK_MULTIPLY", "* (teclado num.)", "* (NumPad)"},
+    {0x3B, "DIK_F1", "F1", "F1"},
+    {0x3C, "DIK_F2", "F2", "F2"},
+    {0x3D, "DIK_F3", "F3", "F3"},
+    {0x3E, "DIK_F4", "F4", "F4"},
+    {0x3F, "DIK_F5", "F5", "F5"},
+    {0x40, "DIK_F6", "F6", "F6"},
+    {0x41, "DIK_F7", "F7", "F7"},
+    {0x42, "DIK_F8", "F8", "F8"},
+    {0x43, "DIK_F9", "F9", "F9"},
+    {0x44, "DIK_F10", "F10", "F10"},
+    {0x4A, "DIK_SUBTRACT", "- (teclado num.)", "- (NumPad)"},
+    {0x4E, "DIK_ADD", "+ (teclado num.)", "+ (NumPad)"},
+    {0x57, "DIK_F11", "F11", "F11"},
+    {0x58, "DIK_F12", "F12", "F12"},
+    {0x64, "DIK_F13", "F13", "F13"},
+    {0x65, "DIK_F14", "F14", "F14"},
+    {0x66, "DIK_F15", "F15", "F15"},
+    {0x7D, "DIK_YEN", "Yen", "Yen"},
+    {0x7E, "DIK_ABNT_C2", "ABNT C2", "ABNT C2"},
+    {0x8D, "DIK_NUMPADEQUALS", "= (teclado num.)", "= (NumPad)"},
+    {0x93, "DIK_UNDERLINE", "Guion bajo", "Underscore"},
+    {0x95, "DIK_STOP", "Detener", "Stop"},
+    {0x96, "DIK_AX", "AX", "AX"},
+    {0x97, "DIK_UNLABELED", "Sin etiqueta", "Unlabeled"},
+    {0x99, "DIK_NEXTTRACK", "Pista siguiente", "Next Track"},
+    {0x9C, "DIK_NUMPADENTER", "Intro (teclado num.)", "Enter (NumPad)"},
+    {0xA0, "DIK_MUTE", "Silenciar", "Mute"},
+    {0xA1, "DIK_CALCULATOR", "Calculadora", "Calculator"},
+    {0xA2, "DIK_PLAYPAUSE", "Reproducir/Pausar", "Play/Pause"},
+    {0xA4, "DIK_MEDIASTOP", "Detener multimedia", "Media Stop"},
+    {0xAE, "DIK_VOLUMEDOWN", "Bajar volumen", "Volume Down"},
+    {0xB0, "DIK_VOLUMEUP", "Subir volumen", "Volume Up"},
+    {0xB2, "DIK_WEBHOME", "Inicio web", "Web Home"},
+    {0xB3, "DIK_NUMPADCOMMA", ", (teclado num.)", ", (NumPad)"},
+    {0xB5, "DIK_DIVIDE", "/ (teclado num.)", "/ (NumPad)"},
+}};
 
 // This array contains all the original keys in the keyboard catalog in the Base Game.
 // Is sorted by the DirectInput key code (DIK_*).
@@ -105,24 +147,29 @@ bool KeyboardCatalog::registerGrave() noexcept {
     return true;
 }
 
-// Return the number of registered keys in the catalog, 
-// which is the size of the OriginalKeys array plus 1 if the DIK_GRAVE key is registered.
-std::size_t KeyboardCatalog::size() const noexcept {
-    return OriginalKeys.size() + static_cast<std::size_t>(graveRegistered_);
+bool KeyboardCatalog::registerEditorExtensions() noexcept {
+    if (editorExtensionsRegistered_) return false;
+    editorExtensionsRegistered_ = true;
+    graveRegistered_ = true;
+    return true;
 }
 
-// Find and return the KeyDefinition associated with a key code.
+std::size_t KeyboardCatalog::size() const noexcept {
+    return OriginalKeys.size() +
+        (editorExtensionsRegistered_ ? EditorExtensions.size() : static_cast<std::size_t>(graveRegistered_));
+}
+
+const KeyDefinition* KeyboardCatalog::findExtension(std::uint32_t code) const noexcept {
+    if (!editorExtensionsRegistered_ && (!graveRegistered_ || code != GraveCode)) return nullptr;
+    const auto match = std::lower_bound(
+        EditorExtensions.begin(), EditorExtensions.end(), code,
+        [](const KeyDefinition& entry, std::uint32_t requested) { return entry.code < requested; }
+    );
+    return match != EditorExtensions.end() && match->code == code ? &*match : nullptr;
+}
+
 const KeyDefinition* KeyboardCatalog::find(std::uint32_t code) const noexcept {
-
-    // 1. If the requested code is the DIK_GRAVE key code -> check the graveRegistered_ flag 
-    //    1.1. If the DIK_GRAVE key is registered, return a pointer to the GraveKey definition. 
-    //    1.2. Otherwise, return nullptr.
-    if (code == GraveKey.code) return graveRegistered_ ? &GraveKey : nullptr;
-
-    // 2. If the requested code is not the DIK_GRAVE key code -> search for it in the OriginalKeys array. 
-    //    std::lower_bound -> Uses a Binary Search algorithm, Taking advantage of the fact that the array is sorted
-    //    2.1. If the key code is found, return a pointer to the KeyDefinition. 
-    //    2.2. Otherwise, return nullptr.
+    if (const auto* extension = findExtension(code)) return extension;
     const auto match = std::lower_bound(
         OriginalKeys.begin(), 
         OriginalKeys.end(), 
