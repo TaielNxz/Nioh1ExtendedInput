@@ -43,11 +43,14 @@ if(WIN32)
     add_executable(Nioh1InputProbe WIN32 "${KEY_ASSIGNMENT_EXPERIMENT}/diagnostic/Main.cpp")
     target_link_libraries(Nioh1InputProbe PRIVATE InputSupport)
 
+    add_executable(Nioh1MouseInputProbe WIN32 experiments/mouse-input-probe/Main.cpp)
+    target_link_libraries(Nioh1MouseInputProbe PRIVATE InputSupport)
+
     add_executable(Nioh1ExtendedInput WIN32 "${KEY_ASSIGNMENT_EXPERIMENT}/remapper/Main.cpp")
     target_link_libraries(Nioh1ExtendedInput PRIVATE InputSupport)
 
     if(MSVC)
-        foreach(target InputSupport Nioh1InputProbe Nioh1ExtendedInput)
+        foreach(target InputSupport Nioh1InputProbe Nioh1MouseInputProbe Nioh1ExtendedInput)
             target_compile_options(${target} PRIVATE /W4 /permissive-)
         endforeach()
     endif()
