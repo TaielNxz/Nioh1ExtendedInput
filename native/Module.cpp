@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include "Editor.h"
+#include "MouseNative.h"
 #ifdef NIOH_MOUSE_DIAGNOSTICS
 #include "MouseDiagnostic.h"
 #endif
@@ -101,6 +102,10 @@ DWORD WINAPI start(void* module) {
         return 0;
     }
     report(self, "Active: stage 2 full named keyboard catalogue and event filter.");
+    if (native::installMouse(base))
+        report(self, "Active: mouse X1/X2 editor selectors and input queries.");
+    else
+        report(self, "Inactive: mouse extension signature or hook activation failed.");
 #ifdef NIOH_MOUSE_DIAGNOSTICS
     native::runMouseDiagnostic(self, base);
 #endif

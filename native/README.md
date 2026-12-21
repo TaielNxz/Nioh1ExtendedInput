@@ -25,3 +25,24 @@ Stage 1 was tested in the game on 21 December 2026 with the available physical k
 For stage 2, start with Caps Lock, Num Lock, Scroll Lock and Pause if available. Verify assignment, hold/release, existing bindings, focus loss, gameplay and restart persistence. Print Screen, Windows, media, browser and other special keys can be intercepted or acted on by the operating system. Power and Sleep may change the system power state. The mod processes only the events Nioh receives and leaves operating system behavior intact. Device-specific keys require a keyboard that can deliver them to Nioh.
 
 Stage 2 was tested in the game on 21 December 2026. The user confirmed that the newly enabled keys available on their physical keyboard functioned correctly, retained their assignments after restart, and worked in gameplay. The activation log matched the restarted game process, and the deployed DLL and original game executable hashes matched the verified builds. Individual live tests of keys unavailable on that keyboard remain outstanding.
+
+The experimental mouse extension adds selectors 9 and 10 for Mouse X1 and
+Mouse X2. It uses the current and previous mouse button bytes observed in the
+game, preserves the nine original selector queries, and supplies stable
+English labels to the three native formatting paths. The group arbitration
+retains its original order for modifier and plain bindings, with bounds for
+eleven selectors and readiness captured at the start of each arbitration
+pass. All mouse signatures must match and the mouse hooks must activate
+successfully before new selectors can be captured. If mouse activation fails,
+the diagnostic log reports the failure and the existing keyboard extension
+continues to operate.
+
+The offline native fixture covers the capture loop, original and extended
+label paths, priority storage bounds, and an activation transition during an
+in-flight arbitration pass. The full x64 Release CTest suite passed 10/10.
+Live assignment, conflicts, gameplay, focus changes and persistence have not
+yet been validated for selectors 9 and 10. Back up the system configuration
+before testing. The native editor saves assignments immediately, and a saved
+extension selector is outside the original game's supported selector range.
+Clear or restore extended mouse bindings before disabling the experimental
+module. Test restart persistence separately with the module installed.
