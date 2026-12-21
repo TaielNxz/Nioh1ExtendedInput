@@ -10,6 +10,8 @@
 namespace {
 class Probe {
 public:
+
+    // Init the app
     int run() {
         return window_.run(L"Nioh 1 DirectInput diagnostic",
             [this](HWND hwnd) { return start(hwnd); },
@@ -18,6 +20,8 @@ public:
     }
 
 private:
+
+    // Initialize DirectInput keyboard and create a CSV log file for recording events.
     bool start(HWND hwnd) {
         wchar_t executable[32768]{};
         const DWORD length = GetModuleFileNameW(nullptr, executable, static_cast<DWORD>(std::size(executable)));
@@ -44,6 +48,7 @@ private:
         return true;
     }
 
+    // Poll the DirectInput keyboard for events, handle focus changes, and log the events to the CSV file.
     void tick(HWND hwnd) {
         if (GetForegroundWindow() != hwnd) {
             if (acquired_) {
@@ -94,6 +99,7 @@ private:
                      : L"CSV write failed. This run cannot provide complete logged evidence.");
     }
 
+    // Record a single DirectInput event, updating counters and logging the event to the CSV file.
     void record(const DIDEVICEOBJECTDATA& event) {
         const bool pressed = (event.dwData & 0x80) != 0;
         if (event.dwOfs == DIK_GRAVE) {
@@ -116,6 +122,7 @@ private:
         if (recent_.size() > 10) recent_.pop_front();
     }
 
+    // Display the current status and recent events in the diagnostic window.
     void display(const wchar_t* status) {
         std::wostringstream text;
         text << status << L"\r\n\r\n"
@@ -141,6 +148,7 @@ private:
 };
 }
 
+// Entry point for the Windows application. Initializes and runs the Probe instance.
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     Probe probe;
     return probe.run();
