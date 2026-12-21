@@ -1,0 +1,91 @@
+#include "Editor.h"
+#include "Nioh1ExtendedInputSdk.h"
+#include <MinHook.h>
+#include <atomic>
+#include <cstring>
+
+namespace native {
+namespace {
+constexpr uint32_t grave = 0x29;
+Capture originalCapture;
+Name originalName;
+AdditionalIndex additionalIndex;
+std::atomic<bool> ready{false};
+wchar_t label[32];
+size_t labelSize;
+
+// Resolve the one invariant SDK result before installing either callback.
+// The SDK is single-threaded. No game thread receives a borrowed view.
+struct Provider {
+    const N1EI_QueryCallbacksV1* queries{};
+    static int attach(void* self, const N1EI_QueryCallbacksV1* value) {
+        auto& slot = static_cast<Provider*>(self)->queries;
+        if (slot || !value || !value->can_capture || !value->display_name) return 0;
+        slot = value;
+        return 1;
+    }
+    static void detach(void* self, const N1EI_QueryCallbacksV1* value) {
+        auto& slot = static_cast<Provider*>(self)->queries;
+        if (slot == value) slot = nullptr;
+    }
+    bool resolve() const {
+        if (!queries || !queries->can_capture(queries->context, grave, N1EI_ROLE_PRIMARY, 0))
+            return false;
+        const auto text = queries->display_name(queries->context, grave, N1EI_ROLE_PRIMARY,
+                                                 N1EI_LANGUAGE_ENGLISH, {});
+        if (!text.data || !text.length || text.length >= sizeof(label)/sizeof(*label)) return false;
+        int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data,
+                                        static_cast<int>(text.length), label, 31);
+        if (!count) return false;
+        label[count] = 0;
+        labelSize = count + 1;
+        return true;
+    }
+};
+
+bool capture(void* editor, uint32_t code) {
+    const bool active = ready.load();
+    if (originalCapture(editor, code)) return true;
+    if (!active || code != grave || !editor) return false;
+    uint32_t primary;
+    std::memcpy(&primary, static_cast<const char*>(editor) + 0x130, sizeof primary);
+    // Same classification used downstream by the editor for its three modifiers.
+    return primary == 0xff && additionalIndex(editor, code) < 0;
+}
+
+bool name(void* editor, uint32_t code, wchar_t* out, size_t capacity) {
+    const bool active = ready.load();
+    if (originalName(editor, code, out, capacity)) return true;
+    if (!active || code != grave || !out || capacity < labelSize) return false;
+    std::memcpy(out, label, labelSize * sizeof(wchar_t));
+    return true;
+}
+}
+
+bool install(const char* sha256, Capture eligibility, Name display, AdditionalIndex classify) {
+    if (ready.load() || !sha256 || !eligibility || !display || !classify) return false;
+    Provider provider;
+    N1EI_HostV1 host{N1EI_SDK_ABI_VERSION, sizeof(N1EI_HostV1), &provider,
+                     {"1.24.8.0", 8}, {sha256, std::strlen(sha256)}, Provider::attach, Provider::detach};
+    N1EI_Session* session{};
+    if (n1ei_sdk_create(&host, &session) != N1EI_OK) return false;
+    const bool compatible = n1ei_sdk_activate(session) == N1EI_OK && provider.resolve();
+    n1ei_sdk_destroy(session);
+    if (!compatible || MH_Initialize() != MH_OK) return false;
+    additionalIndex = classify;
+    if (MH_CreateHook(reinterpret_cast<void*>(display), reinterpret_cast<void*>(name),
+                      reinterpret_cast<void**>(&originalName)) != MH_OK ||
+        MH_CreateHook(reinterpret_cast<void*>(eligibility), reinterpret_cast<void*>(capture),
+                      reinterpret_cast<void**>(&originalCapture)) != MH_OK) {
+        MH_Uninitialize();
+        return false;
+    }
+    // Private static MinHook instance. Keep trampolines alive even on partial enable.
+    if (MH_EnableHook(MH_ALL_HOOKS) != MH_OK) {
+        MH_DisableHook(MH_ALL_HOOKS);
+        return false;
+    }
+    ready.store(true);
+    return true;
+}
+}

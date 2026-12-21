@@ -1,0 +1,97 @@
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <wincrypt.h>
+#include <cstdio>
+#include <cstring>
+#include "Editor.h"
+
+namespace {
+void report(HMODULE self, const char* status) {
+    wchar_t path[MAX_PATH];
+    DWORD length = GetModuleFileNameW(self, path, MAX_PATH);
+    if (!length || length >= MAX_PATH) return;
+    auto slash = wcsrchr(path, L'\\');
+    if (!slash || wcscpy_s(slash + 1, MAX_PATH - (slash + 1 - path), L"NativeGrave.log")) return;
+    FILE* log{};
+    if (!_wfopen_s(&log, path, L"a")) {
+        std::fprintf(log, "PID %lu: %s\n", GetCurrentProcessId(), status);
+        std::fclose(log);
+    }
+}
+
+bool hashImage(char (&hex)[65]) {
+    wchar_t path[MAX_PATH];
+    DWORD length = GetModuleFileNameW(nullptr, path, MAX_PATH);
+    if (!length || length >= MAX_PATH) return false;
+    HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE,
+                              nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    LARGE_INTEGER size{};
+    HANDLE mapping{};
+    if (GetFileSizeEx(file, &size) && size.QuadPart == 26943456)
+        mapping = CreateFileMappingW(file, nullptr, PAGE_READONLY, 0, 0, nullptr);
+    CloseHandle(file);
+    if (!mapping) return false;
+    auto bytes = static_cast<const BYTE*>(MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0));
+    CloseHandle(mapping);
+    if (!bytes) return false;
+    BYTE digest[32];
+    DWORD count = sizeof digest;
+    BOOL ok = CryptHashCertificate2(L"SHA256", 0, nullptr, bytes, size.LowPart, digest, &count);
+    UnmapViewOfFile(bytes);
+    if (!ok || count != sizeof digest) return false;
+    for (unsigned i = 0; i < count; ++i)
+        std::snprintf(hex + i * 2, 3, "%02X", digest[i]);
+    return true;
+}
+
+bool matches(BYTE* address, const char* expected, size_t length) {
+    MEMORY_BASIC_INFORMATION page{};
+    return VirtualQuery(address, &page, sizeof page) && page.State == MEM_COMMIT &&
+        (page.Protect == PAGE_EXECUTE_READ || page.Protect == PAGE_EXECUTE_READWRITE ||
+         page.Protect == PAGE_EXECUTE_WRITECOPY) &&
+        address + length <= static_cast<BYTE*>(page.BaseAddress) + page.RegionSize &&
+        std::memcmp(address, expected, length) == 0;
+}
+
+DWORD WINAPI start(void* module) {
+    auto self = static_cast<HMODULE>(module);
+    auto base = reinterpret_cast<BYTE*>(GetModuleHandleW(nullptr));
+    char hash[65]{};
+    if (!hashImage(hash) ||
+        std::strcmp(hash, "0C3508C6B4D0696D84423949DF9FACCB3F9C6D93833854E1E17A78D66DEFC389")) {
+        report(self, "Inactive: executable identity mismatch or read failure.");
+        return 0;
+    }
+    auto capture = base + 0xBCB530;
+    auto name = base + 0xBCA6E0;
+    auto classify = base + 0xBCA5B0;
+    if (!matches(capture, "\x81\xfa\xff\x00\x00\x00\x74\x4f\x33\xc9", 10) ||
+        !matches(name, "\x48\x8b\xc4\x55\x57\x41\x56\x48\x8d\x68\xa1", 11) ||
+        !matches(classify, "\x48\x89\x5c\x24\x08\x48\x89\x6c\x24\x10", 10) ||
+        !matches(base + 0xBCDF38, "\xe8\xf3\xd5\xff\xff\x84\xc0\x74\x5a", 9)) {
+        report(self, "Inactive: editor signature mismatch.");
+        return 0;
+    }
+    HMODULE pinned{};
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                             reinterpret_cast<LPCWSTR>(self), &pinned) ||
+        !native::install(hash, reinterpret_cast<native::Capture>(capture),
+                         reinterpret_cast<native::Name>(name),
+                         reinterpret_cast<native::AdditionalIndex>(classify))) {
+        report(self, "Inactive: native editor activation failed.");
+        return 0;
+    }
+    report(self, "Active: primary DIK_GRAVE and Grave label.");
+    return 0;
+}
+}
+
+BOOL WINAPI DllMain(HMODULE self, DWORD reason, LPVOID) {
+    if (reason == DLL_PROCESS_ATTACH && GetModuleHandleW(L"nioh.exe") == GetModuleHandleW(nullptr)) {
+        HANDLE worker = CreateThread(nullptr, 0, start, self, 0, nullptr);
+        if (!worker) return FALSE;
+        CloseHandle(worker);
+    }
+    return TRUE;
+}
