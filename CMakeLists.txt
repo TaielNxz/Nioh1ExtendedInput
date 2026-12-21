@@ -30,7 +30,7 @@ if(MSVC)
     target_compile_options(Nioh1ExtendedInputSdk PRIVATE /W4 /permissive- /utf-8)
 endif()
 
-set(KEY_ASSIGNMENT_EXPERIMENT "${CMAKE_CURRENT_SOURCE_DIR}/experiments/01_fist-key-assignation")
+set(KEY_ASSIGNMENT_EXPERIMENT "${CMAKE_CURRENT_SOURCE_DIR}/experiments/directinput-probe")
 if(WIN32)
     add_library(InputSupport STATIC
         "${KEY_ASSIGNMENT_EXPERIMENT}/common/Keyboard.cpp"
