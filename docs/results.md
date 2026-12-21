@@ -223,6 +223,30 @@ so they establish button delivery and steady-state identity rather than exact
 per-frame timing. Native editor assignment, action execution, and persistence
 for the two new mouse controls remain to be verified.
 
+### Mouse selector extension model
+
+The local model proposes selector values 9 and 10 for X1 and X2, respectively.
+It maps the observed DirectInput button indices to explicit held, pressed and
+released states and defines independent consumption for all eleven selectors.
+The existing nine selectors remain the responsibility of the native game.
+
+| Check | Result |
+| --- | --- |
+| Initial model test before implementation | Failed as expected |
+| Side-button states, simultaneous input, labels and invalid selectors | Passed |
+| Independent consumption for original and proposed selectors | Passed |
+| Full x64 Release CTest suite | 9/9 passed |
+
+A read-only Ghidra audit of the verified game confirmed distinct capture,
+state, release, activation, label and binding-priority consumers. The native
+binding accessor stores a full 32-bit mouse selector; disk persistence for
+new values has not been tested. Three consumers index the original mouse
+label table. The binding-priority routine initializes nine available flags
+and consults them across its two passes. Those native boundaries must be
+handled together before exposing the proposed selectors in the game.
+The local model is currently exercised by tests and does not activate new
+controls in the installed module.
+
 ## API references
 
 - [DirectInput buffered keyboard data](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee416238(v=vs.85))

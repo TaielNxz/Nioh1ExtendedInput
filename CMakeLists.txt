@@ -58,6 +58,11 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(MouseInputTest tests/MouseInputTest.cpp)
+    target_include_directories(MouseInputTest PRIVATE src/mouse)
+    target_compile_features(MouseInputTest PRIVATE cxx_std_17)
+    add_test(NAME MouseInputTest COMMAND MouseInputTest)
+
     add_executable(KeyboardCatalogTest tests/KeyboardCatalogTest.cpp)
     target_link_libraries(KeyboardCatalogTest PRIVATE KeyboardCatalog)
     if(MSVC)
