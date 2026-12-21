@@ -6,7 +6,7 @@ endif()
 enable_language(ASM_MASM)
 include(CTest)
 add_subdirectory(.. sdk)
-add_subdirectory(../../../dependencies/MinHook minhook-build)
+include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/dependencies/MinHook.cmake")
 add_library(NativeEditor STATIC Editor.cpp InputFilter.asm)
 target_compile_features(NativeEditor PUBLIC cxx_std_17)
 target_link_libraries(NativeEditor PUBLIC Nioh1ExtendedInputSdk minhook)
@@ -17,7 +17,7 @@ add_library(NativeGrave MODULE Module.cpp)
 target_compile_options(NativeGrave PRIVATE /W4 /utf-8)
 target_link_libraries(NativeGrave PRIVATE NativeEditor crypt32)
 add_custom_command(TARGET NativeGrave POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
-    "${CMAKE_CURRENT_SOURCE_DIR}/../../../dependencies/MinHook/LICENSE.txt"
+    "${minhook_SOURCE_DIR}/LICENSE.txt"
     "$<TARGET_FILE_DIR:NativeGrave>/MinHook-LICENSE.txt")
 if(BUILD_TESTING)
     add_executable(NativeEditorTest Test.cpp TestInputFilter.asm)

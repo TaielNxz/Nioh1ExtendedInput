@@ -8,7 +8,9 @@ cmake --build build/native
 ctest --test-dir build/native --output-on-failure
 ```
 
-Requires the existing SDK source and workspace/dependencies/MinHook. With the game closed, place NativeGrave.dll and MinHook-LICENSE.txt from build/native in a dedicated mods/NativeGrave directory under the game with the existing Nioh native loader. To disable, close the game and move that directory outside mods. No hot unloading.
+The first native configure downloads MinHook v1.3.4 from GitHub over HTTPS and verifies its SHA-256 before building it statically. For an offline build, append `-DFETCHCONTENT_SOURCE_DIR_MINHOOK="C:/path/to/minhook-1.3.4"` to the configure command. This override uses an extracted source directory and skips the archive hash check. Only use a trusted copy.
+
+With the game closed, place NativeGrave.dll and MinHook-LICENSE.txt from build/native in a dedicated mods/NativeGrave directory under the game with the existing Nioh native loader. To disable, close the game and move that directory outside mods. No hot unloading.
 
 The DLL verifies the executable hash, editor signatures and keyboard event filter before activation. The SDK resolves the primary-key policy and English labels once at startup. The native callbacks keep successful game decisions and accept 64 named DirectInput extensions (including Grave) only for an empty primary slot and a negative additional-key lookup. Together with the original 80 entries, this supports the complete 144-code named catalogue.
 
