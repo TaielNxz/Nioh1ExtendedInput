@@ -3,8 +3,8 @@
 #include <wincrypt.h>
 #include <cstdio>
 #include <cstring>
-#include "Editor.h"
-#include "MouseNative.h"
+#include "keyboard/KeyboardEditor.h"
+#include "mouse/MouseNative.h"
 #ifdef NIOH_MOUSE_DIAGNOSTICS
 #include "MouseDiagnostic.h"
 #endif

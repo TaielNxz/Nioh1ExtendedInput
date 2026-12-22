@@ -9,7 +9,6 @@ namespace {
 
 // Named DirectInput codes that lack an original Nioh editor entry.
 // Sorted by key code, as verified against codigos.csv for build 1.24.8.0.
-constexpr std::uint32_t GraveCode = 0x29;
 constexpr std::array<KeyDefinition, 64> EditorExtensions{{
     {0x0D, "DIK_EQUALS", "Igual", "Equals"},
     {0x28, "DIK_APOSTROPHE", u8"Ap\u00f3strofo", "Apostrophe"},
@@ -164,28 +163,19 @@ constexpr std::array<KeyDefinition, 80> OriginalKeys{{
 
 }
 
-// Change the state of the graveRegistered_ flag to true when the DIK_GRAVE key is registered for the first time, and return true. 
-// If the key is already registered, return false.
-bool KeyboardCatalog::registerGrave() noexcept {
-    if (graveRegistered_) return false;
-    graveRegistered_ = true;
-    return true;
-}
-
 bool KeyboardCatalog::registerEditorExtensions() noexcept {
     if (editorExtensionsRegistered_) return false;
     editorExtensionsRegistered_ = true;
-    graveRegistered_ = true;
     return true;
 }
 
 std::size_t KeyboardCatalog::size() const noexcept {
     return OriginalKeys.size() +
-        (editorExtensionsRegistered_ ? EditorExtensions.size() : static_cast<std::size_t>(graveRegistered_));
+        (editorExtensionsRegistered_ ? EditorExtensions.size() : 0);
 }
 
 const KeyDefinition* KeyboardCatalog::findExtension(std::uint32_t code) const noexcept {
-    if (!editorExtensionsRegistered_ && (!graveRegistered_ || code != GraveCode)) return nullptr;
+    if (!editorExtensionsRegistered_) return nullptr;
     const auto match = std::lower_bound(
         EditorExtensions.begin(), EditorExtensions.end(), code,
         [](const KeyDefinition& entry, std::uint32_t requested) { return entry.code < requested; }

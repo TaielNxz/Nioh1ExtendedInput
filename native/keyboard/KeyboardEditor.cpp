@@ -1,4 +1,4 @@
-#include "Editor.h"
+#include "KeyboardEditor.h"
 #include "Nioh1ExtendedInputSdk.h"
 #include <MinHook.h>
 #include <array>

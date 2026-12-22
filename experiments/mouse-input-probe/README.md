@@ -1,5 +1,11 @@
 # Mouse Input Probe
 
+The `standalone/` directory contains the independent Windows diagnostic.
+The `native/` directory contains the optional in-game diagnostic, built only
+when `NIOH_MOUSE_DIAGNOSTICS` is enabled.
+
+## Standalone diagnostic
+
 This standalone Windows diagnostic samples the eight button positions in
 `DIMOUSESTATE2`, the five Windows virtual mouse button states, and the relative
 vertical wheel delta. It records a baseline and subsequent state changes in a

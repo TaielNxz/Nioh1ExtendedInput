@@ -43,10 +43,10 @@ void MouseLabelRowGate();
 }
 
 namespace native {
-namespace {
-static_assert(mouse::OriginalSelectorCount == 9 && mouse::XButton1 == 9 &&
-              mouse::XButton2 == 10 && mouse::SelectorCount == 11);
 
+namespace {
+
+static_assert(mouse::OriginalSelectorCount == 9 && mouse::XButton1 == 9 && mouse::XButton2 == 10 && mouse::SelectorCount == 11);
 using Query = bool (*)(const void*, std::uint32_t);
 using Activity = bool (*)(const void*);
 void* originalDown{};
@@ -180,14 +180,14 @@ void rollback(const unsigned char* base, const Hook* hooks, std::size_t count) {
             MH_RemoveHook(target);
     }
 }
-}
+
+} // End anonymous namespace
 
 extern "C" bool MousePriorityPassReady() noexcept {
     return priorityPassReady;
 }
 
-extern "C" std::uintptr_t MousePriorityDispatch(void* context, std::uintptr_t argument,
-                                                void* output) {
+extern "C" std::uintptr_t MousePriorityDispatch(void* context, std::uintptr_t argument, void* output) {
     using Priority = std::uintptr_t (*)(void*, std::uintptr_t, void*);
     const PriorityPassScope scope{ready()};
     return reinterpret_cast<Priority>(MousePriorityOriginal)(context, argument, output);
@@ -250,4 +250,4 @@ bool installMouse(const unsigned char* base) {
     InterlockedExchange(&MouseNativeReady, 1);
     return true;
 }
-}
+} // End namespace native

@@ -275,6 +275,26 @@ labels, gameplay behavior with modifiers, and persistence after restarting
 were confirmed by the user. Dedicated focus-change and conflict edge case
 tests have not been separately recorded.
 
+## Keyboard and native source layout refactor
+
+The reference editor host now lives in `tests/support/` and is compiled only
+when testing is enabled. Native test sources live in `tests/native/`. The
+native keyboard and mouse implementations have separate directories, and
+the two mouse diagnostics are grouped under `experiments/mouse-input-probe/`.
+The unused Grave-only registration has been removed. Grave remains one of
+the 64 extensions registered by the catalogue.
+
+| Check | Result |
+| --- | --- |
+| Clean Release x64 build and normal CTest configuration | 10/10 passed |
+| Clean Release x64 build with native mouse diagnostics enabled | 10/10 passed |
+| Production module build with testing and diagnostics disabled | Passed |
+| Comparison of all ten test executables before and after the catalogue refactor | Identical output, error output and exit code |
+
+The public SDK C ABI and the native keyboard and mouse behavior are
+preserved by the refactor. Live regression testing of the recompiled module
+remains pending.
+
 ## API references
 
 - [DirectInput buffered keyboard data](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee416238(v=vs.85))

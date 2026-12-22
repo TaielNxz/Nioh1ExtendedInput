@@ -26,13 +26,11 @@ struct KeyDefinition {
 // The original catalogue is always available. Extensions are registered per instance.
 class KeyboardCatalog {
 public:
-    bool registerGrave() noexcept;
     bool registerEditorExtensions() noexcept;
     std::size_t size() const noexcept;
     const KeyDefinition* find(std::uint32_t code) const noexcept;
     const KeyDefinition* findExtension(std::uint32_t code) const noexcept;
 
 private:
-    bool graveRegistered_ = false;
     bool editorExtensionsRegistered_ = false;
 };

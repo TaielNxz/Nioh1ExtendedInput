@@ -73,9 +73,8 @@ bool loadReference(const char* path, ReferenceCatalog& reference) {
     return rowCount == 256 && allowedCount == 80 && csv.eof();
 }
 
-bool checkOriginalEntries(const KeyboardCatalog& catalog, const ReferenceCatalog& reference, bool graveRegistered) {
+bool checkOriginalEntries(const KeyboardCatalog& catalog, const ReferenceCatalog& reference) {
     for (std::size_t code = 0; code < reference.size(); ++code) {
-        if (graveRegistered && code == 0x29) continue;
         const auto& expected = reference[code];
         const auto* actual = catalog.find(static_cast<std::uint32_t>(code));
         if (expected.allowed != (actual != nullptr) || (actual &&
@@ -111,36 +110,24 @@ int main(int argc, char* argv[]) {
         "Original catalogue must contain 80 keys."
     );
 
-    passed &= checkOriginalEntries(catalog, reference, false);
+    passed &= checkOriginalEntries(catalog, reference);
 
     passed &= check(catalog.find(0x29) == nullptr, "DIK_GRAVE must be absent before registration.");
 
-    passed &= check(
-        catalog.registerGrave(),
-        "First DIK_GRAVE registration must succeed."
-    );
-
-    passed &= check(
-        catalog.size() == 81,
-        "Extended catalogue must contain exactly 81 keys."
-    );
+    passed &= check(catalog.registerEditorExtensions() && catalog.size() == 144,
+                    "Register all 64 editor extensions, including Grave.");
 
     const auto* grave = catalog.find(0x29);
     passed &= check(grave && grave->code == 0x29 && grave->identifier == "DIK_GRAVE" &&
                     grave->spanishLabel == "Acento grave" && grave->englishLabel == "Grave",
                     "DIK_GRAVE must have its own code, identifier and labels.");
-    passed &= checkOriginalEntries(catalog, reference, true);
-
-    passed &= check(!catalog.registerGrave() && catalog.size() == 81 && catalog.find(0x29) == grave, "Repeated registration must preserve the catalogue and its entry.");
+    passed &= check(!catalog.registerEditorExtensions() && catalog.size() == 144 && catalog.find(0x29) == grave,
+                    "Repeated registration must preserve the expanded catalogue and its entries.");
     passed &= check(catalog.find(0xFF) == nullptr && catalog.find(0x100) == nullptr && catalog.find(std::numeric_limits<std::uint32_t>::max()) == nullptr, "Empty or out-of-range codes must be rejected.");
     const KeyboardCatalog independent;
     passed &= check(independent.size() == 80 && independent.find(0x29) == nullptr,
                     "Registration must belong to the individual catalogue instance.");
 
-    passed &= check(catalog.registerEditorExtensions() && catalog.size() == 144,
-                    "Register all 64 editor extensions, including the existing Grave.");
-    passed &= check(!catalog.registerEditorExtensions() && !catalog.registerGrave() && catalog.size() == 144,
-                    "Repeated registration must preserve the expanded catalogue.");
     for (std::uint32_t code = 0; code < reference.size(); ++code) {
         const auto& expected = reference[code];
         const auto* actual = catalog.find(code);

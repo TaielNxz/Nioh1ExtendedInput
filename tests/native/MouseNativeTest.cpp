@@ -1,7 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
-#include "MouseNative.h"
+#include "mouse/MouseNative.h"
 
 #include <array>
 #include <cstdint>

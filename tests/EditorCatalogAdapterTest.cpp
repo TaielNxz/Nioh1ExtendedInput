@@ -22,12 +22,12 @@ bool check(bool condition, const char* message) {
 // A simulated host uses the original catalogue to answer its own queries.
 // The adapter receives those results through its public interface.
 bool checkHostQueries(const EditorCatalogAdapter& adapter, const KeyboardCatalog& original,
-                      bool extended) {
+                      const KeyboardCatalog* extended) {
     for (std::uint32_t code = 0; code < 256; ++code) {
         const auto* nativeEntry = original.find(code);
         for (const auto role : {Primary, Additional, Other}) {
-            const bool extension = extended && role == Primary && code == 0x29;
-            const bool expectedAllowed = extension || nativeEntry != nullptr;
+            const auto* extension = extended && role == Primary ? extended->findExtension(code) : nullptr;
+            const bool expectedAllowed = extension != nullptr || nativeEntry != nullptr;
             if (adapter.canCapture(code, role, nativeEntry != nullptr) != expectedAllowed) {
                 std::cerr << "Unexpected capture result for code 0x" << std::hex << code << '\n';
                 return false;
@@ -39,8 +39,8 @@ bool checkHostQueries(const EditorCatalogAdapter& adapter, const KeyboardCatalog
                     nativeLabel = language == Spanish ? nativeEntry->spanishLabel : nativeEntry->englishLabel;
                 }
                 Label expectedLabel = nativeLabel;
-                if (extension && language == Spanish) expectedLabel = "Acento grave";
-                if (extension && language == English) expectedLabel = "Grave";
+                if (extension && language == Spanish) expectedLabel = extension->spanishLabel;
+                if (extension && language == English) expectedLabel = extension->englishLabel;
                 if (adapter.displayName(code, role, language, nativeLabel) != expectedLabel) {
                     std::cerr << "Unexpected display name for code 0x" << std::hex << code << '\n';
                     return false;
@@ -57,10 +57,9 @@ int main() {
     KeyboardCatalog catalog;
     const EditorCatalogAdapter adapter(catalog, SupportedBuild);
     bool passed = check(adapter.isCompatible(), "Exact Nioh 1.24.8.0 identity must be supported.");
-    passed &= checkHostQueries(adapter, original, false);
-    passed &= check(catalog.registerGrave(), "DIK_GRAVE registration must succeed.");
-    passed &= checkHostQueries(adapter, original, true);
+    passed &= checkHostQueries(adapter, original, nullptr);
     passed &= check(catalog.registerEditorExtensions(), "Register all editor extensions.");
+    passed &= checkHostQueries(adapter, original, &catalog);
     for (std::uint32_t code = 0; code < 256; ++code) {
         const auto* extension = catalog.findExtension(code);
         passed &= check(adapter.canCapture(code, Primary, false) == (extension != nullptr),
@@ -97,7 +96,7 @@ int main() {
     const EditorCatalogAdapter missingDigest(catalog, {SupportedBuild.productVersion, ""});
     for (const auto* incompatible : {&wrongVersion, &wrongDigest, &missingDigest}) {
         passed &= check(!incompatible->isCompatible(), "Reject a missing or mismatched build identity.");
-        passed &= checkHostQueries(*incompatible, original, false);
+        passed &= checkHostQueries(*incompatible, original, nullptr);
     }
 
     const EditorCatalogAdapter lowerCaseDigest(catalog, {SupportedBuild.productVersion,
