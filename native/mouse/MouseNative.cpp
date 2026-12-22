@@ -97,9 +97,11 @@ bool query(const void* object, std::uint32_t selector, void* original,
 bool down(const void* object, std::uint32_t selector) {
     return query(object, selector, originalDown, &mouse::ButtonState::down);
 }
+
 bool pressed(const void* object, std::uint32_t selector) {
     return query(object, selector, originalPressed, &mouse::ButtonState::pressed);
 }
+
 bool released(const void* object, std::uint32_t selector) {
     return query(object, selector, originalReleased, &mouse::ButtonState::released);
 }
@@ -195,8 +197,10 @@ extern "C" std::uintptr_t MousePriorityDispatch(void* context, std::uintptr_t ar
 
 bool installMouse(const unsigned char* base) {
     if (!base || ready()) return false;
+
     for (const auto& signature : signatures)
         if (!matches(base, signature)) return false;
+
     if (!copyLabel(MouseLabelX1, mouse::XButton1) || !copyLabel(MouseLabelX2, mouse::XButton2))
         return false;
 
