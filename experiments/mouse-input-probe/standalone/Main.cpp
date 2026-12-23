@@ -1,4 +1,5 @@
 #include "Window.h"
+#include "ProbeCsv.h"
 #include <dinput.h>
 
 #include <array>
@@ -36,8 +37,7 @@ private:
                 std::to_wstring(GetTickCount64()) + L".csv");
         log_.open(logPath_);
         if (!log_) return fail(window, L"Could not create the diagnostic CSV.");
-        log_ << "timestamp_ms,kind,di0,di1,di2,di3,di4,di5,di6,di7,"
-                "vk_left,vk_right,vk_middle,vk_x1,vk_x2,wheel_z\n";
+        if (!mouse_probe::writeHeader(log_)) return fail(window, L"Could not write the diagnostic CSV header.");
 
         HRESULT result = DirectInput8Create(GetModuleHandleW(nullptr), DIRECTINPUT_VERSION,
             IID_IDirectInput8W, reinterpret_cast<void**>(&input_), nullptr);
@@ -71,14 +71,21 @@ private:
     void pause(const char* reason, const wchar_t* message) {
         if (acquired_) {
             mouse_->Unacquire();
-            log_ << GetTickCount64() << ',' << reason << ",,,,,,,,,,,,,,\n" << std::flush;
+            mouse_probe::writePause(log_, GetTickCount64(), reason);
         }
         acquired_ = false;
         sampled_ = false;
-        show(message);
+        if (loggingAvailable()) show(message);
+    }
+
+    bool loggingAvailable() {
+        if (mouse_probe::checkLogging(log_, acquired_, sampled_, [this] { mouse_->Unacquire(); })) return true;
+        show(L"Diagnostic CSV write failed. Sampling stopped. Close this window.");
+        return false;
     }
 
     void tick(HWND window) {
+        if (!loggingAvailable()) return;
         if (GetForegroundWindow() != window) {
             pause("focus_lost", L"Paused. Return focus to this window.");
             return;
@@ -108,10 +115,8 @@ private:
         }
 
         if (!sampled_ || direct != direct_ || virtualKeys != virtual_ || state.lZ != 0) {
-            log_ << GetTickCount64() << ',' << (sampled_ ? "sample" : "baseline");
-            for (bool button : direct) log_ << ',' << button;
-            for (bool button : virtualKeys) log_ << ',' << button;
-            log_ << ',' << state.lZ << '\n' << std::flush;
+            mouse_probe::writeSample(log_, GetTickCount64(), sampled_, direct, virtualKeys, state.lZ);
+            if (!loggingAvailable()) return;
             if (state.lZ != 0) lastWheel_ = state.lZ;
             direct_ = direct;
             virtual_ = virtualKeys;

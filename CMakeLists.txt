@@ -79,6 +79,14 @@ if(BUILD_TESTING)
         "-DINVALID_CSV=${CMAKE_CURRENT_BINARY_DIR}/malformed-catalog.csv"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/VerifyMalformedCatalog.cmake")
 
+    add_executable(ProbeCsvTest tests/ProbeCsvTest.cpp)
+    target_include_directories(ProbeCsvTest PRIVATE experiments/mouse-input-probe/standalone)
+    target_compile_features(ProbeCsvTest PRIVATE cxx_std_17)
+    if(MSVC)
+        target_compile_options(ProbeCsvTest PRIVATE /W4 /permissive-)
+    endif()
+    add_test(NAME ProbeCsvTest COMMAND ProbeCsvTest)
+
     add_executable(EditorCatalogAdapterTest tests/EditorCatalogAdapterTest.cpp)
     target_link_libraries(EditorCatalogAdapterTest PRIVATE EditorCatalogAdapter)
     if(MSVC)
