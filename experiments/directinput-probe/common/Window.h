@@ -17,6 +17,7 @@ private:
     static LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
 
     HWND text_ = nullptr;
+    bool messageLoopActive_ = false;
     Tick tick_;
     Stop stop_;
     std::wstring previousText_;

@@ -7,11 +7,24 @@ namespace {
 constexpr wchar_t ClassName[] = L"Nioh1ExtendedInputWindow";
 constexpr UINT_PTR TimerId = 1;
 constexpr UINT PollMilliseconds = 10;
+
+class WindowClassRegistration {
+public:
+    explicit WindowClassRegistration(HINSTANCE instance) noexcept : instance_(instance) {}
+    ~WindowClassRegistration() { UnregisterClassW(ClassName, instance_); }
+
+    WindowClassRegistration(const WindowClassRegistration&) = delete;
+    WindowClassRegistration& operator=(const WindowClassRegistration&) = delete;
+
+private:
+    HINSTANCE instance_;
+};
 }
 
 int Window::run(const wchar_t* title, Start start, Tick tick, Stop stop) {
     tick_ = std::move(tick);
     stop_ = std::move(stop);
+    previousText_.clear();
     const HINSTANCE instance = GetModuleHandleW(nullptr);
     WNDCLASSW type{};
     type.lpfnWndProc = procedure;
@@ -20,6 +33,7 @@ int Window::run(const wchar_t* title, Start start, Tick tick, Stop stop) {
     type.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
     type.lpszClassName = ClassName;
     if (!RegisterClassW(&type)) return 1;
+    const WindowClassRegistration registration(instance);
 
     HWND window = CreateWindowExW(0, ClassName, title, WS_OVERLAPPEDWINDOW,
         CW_USEDEFAULT, CW_USEDEFAULT, 680, 400, nullptr, nullptr, instance, this);
@@ -49,13 +63,27 @@ int Window::run(const wchar_t* title, Start start, Tick tick, Stop stop) {
         return 1;
     }
 
-    MSG message{};
-    BOOL result;
-    while ((result = GetMessageW(&message, nullptr, 0, 0)) > 0) {
-        TranslateMessage(&message);
-        DispatchMessageW(&message);
+    messageLoopActive_ = true;
+    for (;;) {
+        MSG message{};
+        const BOOL result = GetMessageW(&message, nullptr, 0, 0);
+        if (result > 0) {
+            TranslateMessage(&message);
+            DispatchMessageW(&message);
+            continue;
+        }
+
+        // A quit request for a live window is subject to the same stop veto as WM_CLOSE.
+        if (result == 0 && text_ && !stop_()) continue;
+
+        messageLoopActive_ = false;
+        if (text_) {
+            // A message-loop failure is terminal; attempt cleanup and report the failure.
+            if (result < 0) stop_();
+            DestroyWindow(window);
+        }
+        return result < 0 ? 1 : static_cast<int>(message.wParam);
     }
-    return result < 0 ? 1 : static_cast<int>(message.wParam);
 }
 
 void Window::show(const std::wstring& text) {
@@ -86,7 +114,8 @@ LRESULT CALLBACK Window::procedure(HWND window, UINT message, WPARAM wparam, LPA
             return 0;
         case WM_DESTROY:
             KillTimer(window, TimerId);
-            PostQuitMessage(0);
+            self->text_ = nullptr;
+            if (self->messageLoopActive_) PostQuitMessage(0);
             return 0;
         }
     }
