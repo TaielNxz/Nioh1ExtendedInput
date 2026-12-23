@@ -1,20 +1,20 @@
 cmake_minimum_required(VERSION 3.20)
 project(Nioh1ExtendedInput_v1 LANGUAGES C CXX)
 
-add_library(KeyboardCatalog STATIC src/catalog/KeyboardCatalog.cpp)
-target_include_directories(KeyboardCatalog PUBLIC src/catalog)
+add_library(KeyboardCatalog STATIC src/keyboard/catalog/KeyboardCatalog.cpp)
+target_include_directories(KeyboardCatalog PUBLIC src/keyboard/catalog)
 target_compile_features(KeyboardCatalog PUBLIC cxx_std_17)
 
-add_library(EditorCatalogAdapter STATIC src/editor/EditorCatalogAdapter.cpp)
-target_include_directories(EditorCatalogAdapter PUBLIC src/editor)
+add_library(EditorCatalogAdapter STATIC src/keyboard/editor/EditorCatalogAdapter.cpp)
+target_include_directories(EditorCatalogAdapter PUBLIC src/keyboard/editor)
 target_link_libraries(EditorCatalogAdapter PUBLIC KeyboardCatalog)
 
-add_library(EditorBridge STATIC src/bridge/EditorBridge.cpp)
-target_include_directories(EditorBridge PUBLIC src/bridge)
+add_library(EditorBridge STATIC src/keyboard/bridge/EditorBridge.cpp)
+target_include_directories(EditorBridge PUBLIC src/keyboard/bridge)
 target_link_libraries(EditorBridge PUBLIC EditorCatalogAdapter)
 
-add_library(Nioh1ExtendedInputSdk STATIC src/sdk/Nioh1ExtendedInputSdk.cpp)
-target_include_directories(Nioh1ExtendedInputSdk PUBLIC src/sdk)
+add_library(Nioh1ExtendedInputSdk STATIC src/keyboard/sdk/Nioh1ExtendedInputSdk.cpp)
+target_include_directories(Nioh1ExtendedInputSdk PUBLIC src/keyboard/sdk)
 target_link_libraries(Nioh1ExtendedInputSdk PRIVATE EditorBridge)
 target_compile_features(Nioh1ExtendedInputSdk PRIVATE cxx_std_17)
 
