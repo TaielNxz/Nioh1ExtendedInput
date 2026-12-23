@@ -1,15 +1,40 @@
+// ========================================
+// Imports
+// ========================================
+
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <MinHook.h>
 #include "MouseNative.h"
+#include "MouseNativeInternal.h"
 #include "MouseInput.h"
 
-#include <array>
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <string_view>
 
+// ========================================
+// Constants and shared symbols
+// ========================================
+
+namespace {
+constexpr std::size_t LabelCapacity = 32;
+}
+
 extern "C" {
+
+// MouseNativeReady indica si la integración está activa.
+// - 0 significa que las modificaciones todavía deben seguir el comportamiento original.
+// - 1 significa que la extensión del mouse está habilitada.
 alignas(4) volatile LONG MouseNativeReady = 0;
+
+// Punteros a direcciones de memoria de funciones originales
+// ej:
+// - MouseCaptureOriginal apunta a la función original de captura de mouse antes de que se aplique el hook.
+// - MouseCaptureNext indica dónde continuar una iteración.
+// - MouseCaptureDone indica dónde continuar cuando termina el recorrido.
 void* MouseCaptureOriginal = nullptr;
 void* MouseCaptureNext = nullptr;
 void* MouseCaptureDone = nullptr;
@@ -29,10 +54,9 @@ void* MouseLabelCaptureOriginal = nullptr;
 void* MouseLabelCaptureDone = nullptr;
 void* MouseLabelRowOriginal = nullptr;
 void* MouseLabelRowDone = nullptr;
-wchar_t MouseLabelX1[32]{};
-wchar_t MouseLabelX2[32]{};
+wchar_t MouseLabelX1[LabelCapacity]{};
+wchar_t MouseLabelX2[LabelCapacity]{};
 wchar_t MouseLabelEmpty[1]{};
-
 void MouseCaptureGate();
 void MousePriorityInitGate();
 void MousePriorityMarkGate();
@@ -44,93 +68,126 @@ void MouseLabelRowGate();
 
 namespace native {
 
-namespace {
+// ========================================
+// Activation state
+// ========================================
 
-static_assert(mouse::OriginalSelectorCount == 9 && mouse::XButton1 == 9 && mouse::XButton2 == 10 && mouse::SelectorCount == 11);
-using Query = bool (*)(const void*, std::uint32_t);
-using Activity = bool (*)(const void*);
-void* originalDown{};
-void* originalPressed{};
-void* originalReleased{};
-void* originalActivity{};
-thread_local bool priorityPassReady = false;
-
-bool ready() {
+/* Consulta el estado de MouseNativeReady de forma Atomica */
+bool mouse_detail::ready() {
     return InterlockedCompareExchange(&MouseNativeReady, 0, 0) != 0;
 }
 
-// The readiness decision is captured at the entry of the native arbitration
-// routine. A pass already in flight during activation must never consult the
-// two additional slots.
-struct PriorityPassScope {
-    explicit PriorityPassScope(bool active) : previous(priorityPassReady) {
+// ========================================
+// Priority processing
+// ========================================
+
+namespace {
+
+static_assert(mouse::OriginalSelectorCount == 9
+           && mouse::XButton1 == 9
+           && mouse::XButton2 == 10
+           && mouse::SelectorCount == 11
+);
+
+
+/*
+ * ¿Que hace esta clase?
+ *    mantiene una copia del estado de activación durante una pasada del procesamiento de prioridades.
+ * ¿Que evita?
+ *    Evita que diferentes partes del código trabajen con diferentes estados de activación durante la misma pasada de procesamiento.
+ *    Imaginá que Nioh está procesando sus entradas y el mod se activa justo en medio de ese procesamiento.
+ *    Sin esta protección, una parte del recorrido podría trabajar con 9 selectores y otra con 11.
+ * Su funcionamiento es el siguiente:
+ *    1. Guarda el estado anterior.
+ *    2. Establece el estado que se utilizará durante la pasada.
+ *    3. Cuando termina su ámbito de ejecución, restaura el estado anterior.
+ */
+thread_local bool priorityPassReady = false; // cada hilo tiene su propia copia de la variable (su propio estado de activación)
+class PriorityPassScope {
+public:
+    explicit PriorityPassScope(bool active) noexcept : previous_(priorityPassReady) {
         priorityPassReady = active;
     }
-    ~PriorityPassScope() { priorityPassReady = previous; }
-    bool previous;
+
+    ~PriorityPassScope() {
+        priorityPassReady = previous_;
+    }
+
+    PriorityPassScope(const PriorityPassScope&) = delete;
+    PriorityPassScope& operator=(const PriorityPassScope&) = delete;
+    PriorityPassScope(PriorityPassScope&&) = delete;
+    PriorityPassScope& operator=(PriorityPassScope&&) = delete;
+
+private:
+    const bool previous_;
 };
 
-bool focused() {
-    DWORD owner = 0;
-    GetWindowThreadProcessId(GetForegroundWindow(), &owner);
-    return owner == GetCurrentProcessId();
+} // End anonymous namespace
+
+extern "C" bool MousePriorityPassReady() noexcept {
+    return priorityPassReady;
 }
 
-std::optional<mouse::ButtonState> sideState(const void* object, std::uint32_t selector) {
-    if (!object || !mouse::findExtension(selector) || !focused()) return std::nullopt;
-    mouse::MouseButtons current{};
-    mouse::MouseButtons previous{};
-    const auto* bytes = static_cast<const unsigned char*>(object);
-    std::memcpy(current.data(), bytes + 0x434, current.size());
-    std::memcpy(previous.data(), bytes + 0x448, previous.size());
-    return mouse::extensionState(selector, current, previous);
+/*
+ * Función que se llama para desviar la ejecución a la función de prioridad del mouse.
+ * Esta función envuelve la llamada original del juego.
+ *     Primero guarda si la extensión estaba activa al comenzar la pasada.
+ *     Después ejecuta la función original.
+ *     Cuando termina, scope se destruye automáticamente y restaura el estado anterior.
+ */
+extern "C" std::uintptr_t MousePriorityDispatch(void* context, std::uintptr_t argument, void* output) {
+    using Priority = std::uintptr_t (*)(void*, std::uintptr_t, void*);
+    const PriorityPassScope scope{mouse_detail::ready()};
+    return reinterpret_cast<Priority>(MousePriorityOriginal)(context, argument, output);
 }
 
-bool query(const void* object, std::uint32_t selector, void* original,
-           bool mouse::ButtonState::* member) {
-    if (!ready() || selector < mouse::OriginalSelectorCount)
-        return reinterpret_cast<Query>(original)(object, selector);
-    const auto state = sideState(object, selector);
-    return state && ((*state).*member);
-}
+// ========================================
+// Label management
+// ========================================
 
-bool down(const void* object, std::uint32_t selector) {
-    return query(object, selector, originalDown, &mouse::ButtonState::down);
-}
+namespace {
 
-bool pressed(const void* object, std::uint32_t selector) {
-    return query(object, selector, originalPressed, &mouse::ButtonState::pressed);
-}
-
-bool released(const void* object, std::uint32_t selector) {
-    return query(object, selector, originalReleased, &mouse::ButtonState::released);
-}
-
-bool activity(const void* object) {
-    if (reinterpret_cast<Activity>(originalActivity)(object)) return true;
-    if (!ready()) return false;
-    const auto x1 = sideState(object, mouse::XButton1);
-    const auto x2 = sideState(object, mouse::XButton2);
-    return (x1 && x1->pressed) || (x2 && x2->pressed);
-}
-
+/*
+ * Esta función busca el nombre asociado a un selector.
+ * Por ejemplo, si recibe el selector 9, encuentra "Mouse X1".
+ */
 template<std::size_t N>
-bool copyLabel(wchar_t (&output)[N], std::uint32_t selector) {
+[[nodiscard]] bool copyLabel(wchar_t (&output)[N], std::uint32_t selector) {
+    // Buscar selector
     const auto* definition = mouse::findExtension(selector);
     if (!definition || definition->label.empty() || definition->label.size() >= N) return false;
-    for (std::size_t i = 0; i < definition->label.size(); ++i)
-        output[i] = static_cast<wchar_t>(definition->label[i]);
+    // Convertir caracteres a wchar_t y copiar al buffer de salida
+    std::transform(
+        definition->label.begin(),
+        definition->label.end(),
+        output,
+        [](char character) { return static_cast<wchar_t>(character); }
+    );
+    // Agrega un "\0" al final para indicar el final de la cadena
     output[definition->label.size()] = L'\0';
     return true;
 }
 
+
+// ========================================
+// Compatibility validation
+// ========================================
+
+/*
+ * Signature es una estructura que representa una firma de bytes que se espera encontrar en una dirección específica del ejecutable.
+ * Ej:
+ * {
+ *   0xE650D0,                                                       <-- Relative Virtual Address, dirección relativa al inicio del ejecutable.
+ *   "\x48\x89\x5c\x24\x08\x48\x89\x74\x24\x10\x57\x48\x83\xec\x20"  <-- Secuencia de bytes que se espera encontrar allí.
+ * }
+ * El mod espera encontrar esos bytes en la dirección relativa 0xE650D0.
+ * Esto se hace como medida de seguridad.
+ * Si el mod intentara intervenir una dirección cuyo contenido es diferente por algun motivo, podria provocar un fallo.
+ */
 struct Signature {
     std::uintptr_t rva;
     std::string_view bytes;
 };
-
-// Verify both the targeted instructions and the execution boundaries on
-// Nioh 1.24.8.0, including the priority stack slot and native cookie location.
 using namespace std::string_view_literals;
 constexpr Signature signatures[] = {
     {0xE650D0, "\x48\x89\x5c\x24\x08\x48\x89\x74\x24\x10\x57\x48\x83\xec\x20"sv},
@@ -154,25 +211,61 @@ constexpr Signature signatures[] = {
     {0xBCF62E, "\x42\x8b\x94\x89\xb0\x35\x26\x01\x48\x8b\x0d\xeb\xfd\xcc\x00\xe8\x7e\x8f\x26\x00\x4c\x8b\xc8\x4c\x8d\x05\xdc\x1b\x5e\x00\xba\x80\x00\x00\x00"sv}
 };
 
+
+/*
+ * Verifica si la firma de bytes coincide con el contenido en la dirección base + rva.
+ * Calcula la direccion a verificar y luego realiza las siguientes comprobaciones:
+ *   1. Verifica que la dirección esté dentro de una región de memoria comprometida.
+ *   2. Verifica que la región de memoria tenga permisos de ejecución.
+ *   3. Verifica que la dirección + tamaño de bytes no exceda el final de la región de memoria.
+ * Finalmente, compara los bytes en la dirección con los bytes esperados de la firma.
+*/
 bool matches(const unsigned char* base, const Signature& signature) {
+    // Calcular direccion a verificar
     const auto* address = base + signature.rva;
+    // Obtener y Verificar la información de la página de memoria
     MEMORY_BASIC_INFORMATION page{};
-    return VirtualQuery(address, &page, sizeof page) && page.State == MEM_COMMIT &&
-        (page.Protect == PAGE_EXECUTE_READ || page.Protect == PAGE_EXECUTE_READWRITE ||
-         page.Protect == PAGE_EXECUTE_WRITECOPY) &&
-        address + signature.bytes.size() <= static_cast<const unsigned char*>(page.BaseAddress) +
-                                          page.RegionSize &&
-        std::memcmp(address, signature.bytes.data(), signature.bytes.size()) == 0;
+    return VirtualQuery(address, &page, sizeof page)
+            && page.State == MEM_COMMIT
+            && (page.Protect == PAGE_EXECUTE_READ || page.Protect == PAGE_EXECUTE_READWRITE || page.Protect == PAGE_EXECUTE_WRITECOPY)
+            && address + signature.bytes.size() <= static_cast<const unsigned char*>(page.BaseAddress) + page.RegionSize
+            && std::memcmp(
+                address,
+                signature.bytes.data(),
+                signature.bytes.size()
+               ) == 0;
 }
 
+
+// ========================================
+// Hook management
+// ========================================
+
+/*
+ * Usamos un Hoock para desviar la ejecucion hacia una funcion del mod.
+ * Cada hook tiene tres componentes:
+ *   1. rva: La dirección relativa al inicio del ejecutable donde se aplicará el hook.
+ *   2. detour: La función a la que se desviará la ejecución cuando se active el hook.
+ *   3. original: Un puntero a un puntero que almacenará la dirección de la función original antes de aplicar el hook.
+ * Ejemplo:
+ *   {
+ *     0xE65430,                                     <-- Identifica la funcion original
+ *     reinterpret_cast<void*>(mouse_detail::down),  <-- Funcion del mod que reemplazará la original
+ *     &mouse_detail::originalDown                   <-- Puntero que almacenará la direccion de la funcion original
+ *   }
+ * La idea es que cuando Nioh ejecute la funcion para procesar la entrada del mouse, en lugar de ejecutar la funcion original, se ejecutará la funcion del mod.
+ * la funcion del mod puede decidir si quiere llamar a la funcion original o no, dependiendo de su logica interna.
+ */
 struct Hook {
     std::uintptr_t rva;
     void* detour;
     void** original;
 };
 
-// Leave the verified keyboard hooks alone if any mouse hook fails. A disabled
-// readiness flag keeps already-created mouse detours on their original paths.
+/*
+ * Función para deshacer los hooks instalados.
+ * Por ejemplo, si se crean cinco hooks y falla el sexto, la función recorre los cinco anteriores e intenta desactivarlos y eliminarlos.
+ */
 void rollback(const unsigned char* base, const Hook* hooks, std::size_t count) {
     while (count) {
         const auto& hook = hooks[--count];
@@ -185,25 +278,28 @@ void rollback(const unsigned char* base, const Hook* hooks, std::size_t count) {
 
 } // End anonymous namespace
 
-extern "C" bool MousePriorityPassReady() noexcept {
-    return priorityPassReady;
-}
+// ========================================
+// Installation
+// ========================================
 
-extern "C" std::uintptr_t MousePriorityDispatch(void* context, std::uintptr_t argument, void* output) {
-    using Priority = std::uintptr_t (*)(void*, std::uintptr_t, void*);
-    const PriorityPassScope scope{ready()};
-    return reinterpret_cast<Priority>(MousePriorityOriginal)(context, argument, output);
-}
-
+/*
+ * Función para instalar los hooks del mouse.
+ * Esta función se encarga de instalar los hooks necesarios para interceptar las llamadas al sistema de entrada del mouse.
+ */
 bool installMouse(const unsigned char* base) {
-    if (!base || ready()) return false;
 
+    // Verifica si la dirección base es válida y si la integración del mouse ya está activa.
+    if (!base || mouse_detail::ready()) return false;
+
+    // Verifica todas las firmas de bytes
     for (const auto& signature : signatures)
         if (!matches(base, signature)) return false;
 
+    // Prepara los nombres de los botones laterales del mouse
     if (!copyLabel(MouseLabelX1, mouse::XButton1) || !copyLabel(MouseLabelX2, mouse::XButton2))
         return false;
 
+    // Calcula las direcciones absolutas de las funciones originales y las funciones de hook.
     const auto address = [base](std::uintptr_t rva) -> void* {
         return const_cast<unsigned char*>(base + rva);
     };
@@ -219,11 +315,13 @@ bool installMouse(const unsigned char* base) {
     MouseLabelCaptureDone = address(0xBCEA53);
     MouseLabelRowDone = address(0xBCF642);
 
+    // Define que hace cada hook y donde se encuentra la función original
+    // Nota: los que terminan en Gate están implementados en MouseNative.asm
     const Hook hooks[] = {
-        {0xE650D0, reinterpret_cast<void*>(activity), &originalActivity},
-        {0xE65430, reinterpret_cast<void*>(down), &originalDown},
-        {0xE65570, reinterpret_cast<void*>(released), &originalReleased},
-        {0xE65700, reinterpret_cast<void*>(pressed), &originalPressed},
+        {0xE650D0, reinterpret_cast<void*>(mouse_detail::activity), &mouse_detail::originalActivity},
+        {0xE65430, reinterpret_cast<void*>(mouse_detail::down), &mouse_detail::originalDown},
+        {0xE65570, reinterpret_cast<void*>(mouse_detail::released), &mouse_detail::originalReleased},
+        {0xE65700, reinterpret_cast<void*>(mouse_detail::pressed), &mouse_detail::originalPressed},
         {0xE68670, reinterpret_cast<void*>(MousePriorityDispatch), &MousePriorityOriginal},
         {0xBCE998, reinterpret_cast<void*>(MouseCaptureGate), &MouseCaptureOriginal},
         {0xE68761, reinterpret_cast<void*>(MousePriorityInitGate), &MousePriorityInitOriginal},
@@ -233,6 +331,10 @@ bool installMouse(const unsigned char* base) {
         {0xBCEA3F, reinterpret_cast<void*>(MouseLabelCaptureGate), &MouseLabelCaptureOriginal},
         {0xBCF62E, reinterpret_cast<void*>(MouseLabelRowGate), &MouseLabelRowOriginal}
     };
+
+    // Crea los hooks, los habilita y aplica los cambios.
+    // Si ocurre algún error se rollbackea todo.
+    // Si todo sale bien, la extensión queda marcada como activa.
     std::size_t created = 0;
     for (const auto& hook : hooks) {
         if (MH_CreateHook(address(hook.rva), hook.detour, hook.original) != MH_OK) {

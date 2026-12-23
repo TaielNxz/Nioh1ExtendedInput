@@ -26,7 +26,8 @@ struct ButtonState {
     bool released;
 };
 
-// Proposed extended selectors. The native adapter must preserve the original
+// Proposed extended selectors.
+// The native adapter must preserve the original
 // selector range and use its own bounded storage when handling these values.
 inline constexpr std::array<ExtensionDefinition, 2> Extensions{{
     {XButton1, 3, "Mouse X1"},

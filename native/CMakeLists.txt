@@ -11,6 +11,7 @@ add_library(NativeEditor STATIC
     keyboard/KeyboardEditor.cpp
     keyboard/KeyboardInputFilter.asm
     mouse/MouseNative.cpp
+    mouse/MouseState.cpp
     mouse/MouseNative.asm)
 target_compile_features(NativeEditor PUBLIC cxx_std_17)
 target_include_directories(NativeEditor PRIVATE ../src/mouse)
