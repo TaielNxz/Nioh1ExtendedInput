@@ -7,6 +7,7 @@ target_compile_features(KeyboardCatalog PUBLIC cxx_std_17)
 
 add_library(EditorCatalogAdapter STATIC src/keyboard/editor/EditorCatalogAdapter.cpp)
 target_include_directories(EditorCatalogAdapter PUBLIC src/keyboard/editor)
+target_include_directories(EditorCatalogAdapter PRIVATE src/keyboard)
 target_link_libraries(EditorCatalogAdapter PUBLIC KeyboardCatalog)
 
 add_library(EditorBridge STATIC src/keyboard/bridge/EditorBridge.cpp)
@@ -72,6 +73,11 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME KeyboardCatalogTest COMMAND KeyboardCatalogTest
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/codigos.csv")
+    add_test(NAME MalformedKeyboardCatalogTest COMMAND ${CMAKE_COMMAND}
+        "-DTEST_EXECUTABLE=$<TARGET_FILE:KeyboardCatalogTest>"
+        "-DREFERENCE_CSV=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/codigos.csv"
+        "-DINVALID_CSV=${CMAKE_CURRENT_BINARY_DIR}/malformed-catalog.csv"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/VerifyMalformedCatalog.cmake")
 
     add_executable(EditorCatalogAdapterTest tests/EditorCatalogAdapterTest.cpp)
     target_link_libraries(EditorCatalogAdapterTest PRIVATE EditorCatalogAdapter)

@@ -40,6 +40,7 @@ public:
         const KeyboardCatalog& catalog,  // IMPORTANT: the catalog reference must remain valid for the lifetime of this adapter. Labels use UTF-8.
         GameBuildIdentity build
     ) noexcept;
+    EditorCatalogAdapter(const KeyboardCatalog&&, GameBuildIdentity) = delete;
 
     // Public methods
     bool isCompatible() const noexcept;

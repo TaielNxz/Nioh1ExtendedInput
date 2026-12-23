@@ -3,8 +3,12 @@
 #include <wincrypt.h>
 #include <cstdio>
 #include <cstring>
+#include <memory>
+#include <utility>
+#include "SupportedBuild.h"
 #include "keyboard/KeyboardEditor.h"
 #include "mouse/MouseNative.h"
+#include "support/ReadOnlyMapping.h"
 #ifdef NIOH_MOUSE_DIAGNOSTICS
 #include "MouseDiagnostic.h"
 #endif
@@ -16,33 +20,24 @@ void report(HMODULE self, const char* status) {
     if (!length || length >= MAX_PATH) return;
     auto slash = wcsrchr(path, L'\\');
     if (!slash || wcscpy_s(slash + 1, MAX_PATH - (slash + 1 - path), L"NativeGrave.log")) return;
-    FILE* log{};
-    if (!_wfopen_s(&log, path, L"a")) {
-        std::fprintf(log, "PID %lu: %s\n", GetCurrentProcessId(), status);
-        std::fclose(log);
-    }
+    FILE* rawLog{};
+    if (_wfopen_s(&rawLog, path, L"a")) return;
+    const std::unique_ptr<FILE, decltype(&std::fclose)> log(rawLog, &std::fclose);
+    std::fprintf(log.get(), "PID %lu: %s\n", GetCurrentProcessId(), status);
 }
 
 bool hashImage(char (&hex)[65]) {
+    constexpr DWORD ImageSize = 26943456;
     wchar_t path[MAX_PATH];
     DWORD length = GetModuleFileNameW(nullptr, path, MAX_PATH);
     if (!length || length >= MAX_PATH) return false;
-    HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE,
-                              nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (file == INVALID_HANDLE_VALUE) return false;
-    LARGE_INTEGER size{};
-    HANDLE mapping{};
-    if (GetFileSizeEx(file, &size) && size.QuadPart == 26943456)
-        mapping = CreateFileMappingW(file, nullptr, PAGE_READONLY, 0, 0, nullptr);
-    CloseHandle(file);
-    if (!mapping) return false;
-    auto bytes = static_cast<const BYTE*>(MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0));
-    CloseHandle(mapping);
+    auto file = native::detail::adoptHandle(CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE,
+                                                        nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+    const auto bytes = native::detail::mapReadOnlyFile(std::move(file), ImageSize);
     if (!bytes) return false;
     BYTE digest[32];
     DWORD count = sizeof digest;
-    BOOL ok = CryptHashCertificate2(L"SHA256", 0, nullptr, bytes, size.LowPart, digest, &count);
-    UnmapViewOfFile(bytes);
+    BOOL ok = CryptHashCertificate2(L"SHA256", 0, nullptr, bytes.get(), ImageSize, digest, &count);
     if (!ok || count != sizeof digest) return false;
     for (unsigned i = 0; i < count; ++i)
         std::snprintf(hex + i * 2, 3, "%02X", digest[i]);
@@ -62,8 +57,7 @@ DWORD WINAPI start(void* module) {
     auto self = static_cast<HMODULE>(module);
     auto base = reinterpret_cast<BYTE*>(GetModuleHandleW(nullptr));
     char hash[65]{};
-    if (!hashImage(hash) ||
-        std::strcmp(hash, "0C3508C6B4D0696D84423949DF9FACCB3F9C6D93833854E1E17A78D66DEFC389")) {
+    if (!hashImage(hash) || hash != supported_build::Sha256) {
         report(self, "Inactive: executable identity mismatch or read failure.");
         return 0;
     }

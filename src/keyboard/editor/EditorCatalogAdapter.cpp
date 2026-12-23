@@ -1,19 +1,18 @@
 #include "EditorCatalogAdapter.h"
+#include "SupportedBuild.h"
 
 #include <algorithm>
 
 // Namespace for internal linkage to avoid polluting the global namespace with constants and helper functions.
 namespace {
-constexpr std::string_view SupportedProductVersion = "1.24.8.0";
-constexpr std::string_view SupportedSha256 = "0C3508C6B4D0696D84423949DF9FACCB3F9C6D93833854E1E17A78D66DEFC389";
-// Checks if the provided game build identity matches the SupportedProductVersion and SupportedSha256.
+// Checks if the provided game build identity matches the supported release.
 bool matchesBuild(GameBuildIdentity build) noexcept {
-    return  build.productVersion == SupportedProductVersion &&
+    return  build.productVersion == supported_build::ProductVersion &&
             std::equal(
                 build.sha256.begin(), 
                 build.sha256.end(), 
-                SupportedSha256.begin(), 
-                SupportedSha256.end(),
+                supported_build::Sha256.begin(),
+                supported_build::Sha256.end(),
                 [](char actual, char expected) {
                     const char normalized = actual >= 'a' && actual <= 'f' ? static_cast<char>(actual - 'a' + 'A') : actual;
                     return normalized == expected;

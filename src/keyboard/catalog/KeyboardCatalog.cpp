@@ -161,6 +161,17 @@ constexpr std::array<KeyDefinition, 80> OriginalKeys{{
     {0xD3, "DIK_DELETE", u8"Suprimir", u8"Delete"},
 }};
 
+template <std::size_t N>
+constexpr bool isStrictlyOrdered(const std::array<KeyDefinition, N>& keys) noexcept {
+    for (std::size_t i = 1; i < N; ++i) {
+        if (keys[i - 1].code >= keys[i].code) return false;
+    }
+    return true;
+}
+
+static_assert(isStrictlyOrdered(EditorExtensions), "Editor extensions must be sorted and unique.");
+static_assert(isStrictlyOrdered(OriginalKeys), "Original keys must be sorted and unique.");
+
 }
 
 bool KeyboardCatalog::registerEditorExtensions() noexcept {

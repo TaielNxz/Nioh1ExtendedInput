@@ -1,6 +1,11 @@
 #include "EditorCatalogAdapter.h"
 
 #include <iostream>
+#include <type_traits>
+
+static_assert(std::is_constructible_v<EditorCatalogAdapter, const KeyboardCatalog&, GameBuildIdentity>);
+static_assert(!std::is_constructible_v<EditorCatalogAdapter, KeyboardCatalog&&, GameBuildIdentity>);
+static_assert(!std::is_constructible_v<EditorCatalogAdapter, const KeyboardCatalog&&, GameBuildIdentity>);
 
 namespace {
 constexpr GameBuildIdentity SupportedBuild{

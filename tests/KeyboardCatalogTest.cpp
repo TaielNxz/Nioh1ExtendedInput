@@ -1,10 +1,13 @@
 #include "KeyboardCatalog.h"
 
 #include <array>
+#include <charconv>
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -46,6 +49,19 @@ std::vector<std::string> splitCsv(const std::string& line) {
     return fields;
 }
 
+std::optional<std::uint32_t> parseCode(std::string_view text) {
+    if (text.size() >= 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X')) {
+        text.remove_prefix(2);
+    }
+    if (text.empty()) return std::nullopt;
+
+    std::uint32_t code{};
+    const auto end = text.data() + text.size();
+    const auto result = std::from_chars(text.data(), end, code, 16);
+    if (result.ec != std::errc{} || result.ptr != end) return std::nullopt;
+    return code;
+}
+
 bool loadReference(const char* path, ReferenceCatalog& reference) {
     std::ifstream csv(path);
     std::string line;
@@ -58,9 +74,12 @@ bool loadReference(const char* path, ReferenceCatalog& reference) {
         const auto columns = splitCsv(line);
         if (columns.size() != 14) return false;
 
-        const auto code = std::stoul(columns[0], nullptr, 16);
-        if (code >= reference.size() || reference[code].present) return false;
-        auto& entry = reference[code];
+        const auto code = parseCode(columns[0]);
+        if (!code || *code >= reference.size() || reference[*code].present) {
+            std::cerr << "Invalid or duplicate hexadecimal code on CSV row " << rowCount + 2 << '\n';
+            return false;
+        }
+        auto& entry = reference[*code];
         entry.present = true;
         entry.allowed = columns[4] == "1";
         entry.extension = !columns[1].empty() && columns[4] == "0";
@@ -109,6 +128,12 @@ int main(int argc, char* argv[]) {
         catalog.size() == 80,
         "Original catalogue must contain 80 keys."
     );
+
+    passed &= check(parseCode("0xFF") == 255u && parseCode("ff") == 255u,
+                    "Hexadecimal codes must accept both prefixed and unprefixed values.");
+    passed &= check(!parseCode("0x00junk") && !parseCode("0x") && !parseCode("not hex") &&
+                    !parseCode("100000000"),
+                    "Malformed or overflowing hexadecimal codes must be rejected.");
 
     passed &= checkOriginalEntries(catalog, reference);
 

@@ -1,8 +1,10 @@
 #include "KeyboardEditor.h"
 #include "Nioh1ExtendedInputSdk.h"
+#include "SupportedBuild.h"
 #include <MinHook.h>
 #include <array>
 #include <cstring>
+#include <memory>
 
 extern "C" {
     alignas(4) volatile LONG NativeIntegrationReady = 0;
@@ -27,6 +29,23 @@ struct ExtensionLabel {
     size_t size{};
 };
 std::array<ExtensionLabel, 256> labels;
+
+class HookLibraryInitialization {
+public:
+    HookLibraryInitialization() noexcept : owned_(MH_Initialize() == MH_OK) {}
+    ~HookLibraryInitialization() {
+        if (owned_) MH_Uninitialize();
+    }
+
+    HookLibraryInitialization(const HookLibraryInitialization&) = delete;
+    HookLibraryInitialization& operator=(const HookLibraryInitialization&) = delete;
+
+    bool initialized() const noexcept { return owned_; }
+    void retainForProcessLifetime() noexcept { owned_ = false; }
+
+private:
+    bool owned_;
+};
 
 // Resolve invariant SDK results before installing the editor callbacks.
 // The SDK is single-threaded. No game thread receives a borrowed view.
@@ -65,6 +84,17 @@ struct Provider {
     }
 };
 
+bool resolveLabels(const char* sha256) {
+    Provider provider;
+    N1EI_HostV1 host{N1EI_SDK_ABI_VERSION, sizeof(N1EI_HostV1), &provider,
+        {supported_build::ProductVersion.data(), supported_build::ProductVersion.size()},
+        {sha256, std::strlen(sha256)}, Provider::attach, Provider::detach};
+    N1EI_Session* rawSession{};
+    if (n1ei_sdk_create(&host, &rawSession) != N1EI_OK) return false;
+    const std::unique_ptr<N1EI_Session, decltype(&n1ei_sdk_destroy)> session(rawSession, &n1ei_sdk_destroy);
+    return n1ei_sdk_activate(session.get()) == N1EI_OK && provider.resolve();
+}
+
 bool capture(void* editor, uint32_t code) {
     const bool active = isReady();
     if (originalCapture(editor, code)) return true;
@@ -92,14 +122,9 @@ bool install(const char* sha256, Capture eligibility, Name display, AdditionalIn
         !filter.gate || !filter.accepted || !filter.rejected ||
         filter.gate == filter.accepted || filter.gate == filter.rejected ||
         filter.accepted == filter.rejected) return false;
-    Provider provider;
-    N1EI_HostV1 host{N1EI_SDK_ABI_VERSION, sizeof(N1EI_HostV1), &provider,
-                     {"1.24.8.0", 8}, {sha256, std::strlen(sha256)}, Provider::attach, Provider::detach};
-    N1EI_Session* session{};
-    if (n1ei_sdk_create(&host, &session) != N1EI_OK) return false;
-    const bool compatible = n1ei_sdk_activate(session) == N1EI_OK && provider.resolve();
-    n1ei_sdk_destroy(session);
-    if (!compatible || MH_Initialize() != MH_OK) return false;
+    if (!resolveLabels(sha256)) return false;
+    HookLibraryInitialization initialization;
+    if (!initialization.initialized()) return false;
     additionalIndex = classify;
     NativeFilterAccepted = filter.accepted;
     NativeFilterRejected = filter.rejected;
@@ -109,9 +134,11 @@ bool install(const char* sha256, Capture eligibility, Name display, AdditionalIn
                       reinterpret_cast<void**>(&originalCapture)) != MH_OK ||
         MH_CreateHook(filter.gate, reinterpret_cast<void*>(NativeInputFilter),
                       &NativeFilterOriginal) != MH_OK) {
-        MH_Uninitialize();
         return false;
     }
+    // Callback lifetime can extend beyond this function once activation is attempted.
+    // Retain the library until process exit even if activation fails.
+    initialization.retainForProcessLifetime();
     // Enable all three hooks together. Until readiness is published, they pass
     // through the original trampolines, even if enabling only partially succeeds.
     if (MH_EnableHook(MH_ALL_HOOKS) != MH_OK) {

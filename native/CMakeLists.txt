@@ -14,12 +14,13 @@ add_library(NativeEditor STATIC
     mouse/MouseState.cpp
     mouse/MouseNative.asm)
 target_compile_features(NativeEditor PUBLIC cxx_std_17)
-target_include_directories(NativeEditor PRIVATE ../src/mouse)
+target_include_directories(NativeEditor PRIVATE ../src/mouse ../src/keyboard)
 target_link_libraries(NativeEditor PUBLIC Nioh1ExtendedInputSdk minhook)
 target_compile_options(NativeEditor PRIVATE
     $<$<COMPILE_LANGUAGE:CXX>:/W4>
     $<$<COMPILE_LANGUAGE:CXX>:/utf-8>)
 add_library(NativeGrave MODULE Module.cpp)
+target_include_directories(NativeGrave PRIVATE ../src/keyboard)
 target_compile_options(NativeGrave PRIVATE /W4 /utf-8)
 target_link_libraries(NativeGrave PRIVATE NativeEditor crypt32)
 option(NIOH_MOUSE_DIAGNOSTICS "Sample the verified game's mouse state for research" OFF)
@@ -33,6 +34,11 @@ add_custom_command(TARGET NativeGrave POST_BUILD COMMAND ${CMAKE_COMMAND} -E cop
     "${minhook_SOURCE_DIR}/LICENSE.txt"
     "$<TARGET_FILE_DIR:NativeGrave>/MinHook-LICENSE.txt")
 if(BUILD_TESTING)
+    add_executable(ReadOnlyMappingTest ../tests/native/ReadOnlyMappingTest.cpp)
+    target_include_directories(ReadOnlyMappingTest PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_compile_features(ReadOnlyMappingTest PRIVATE cxx_std_17)
+    target_compile_options(ReadOnlyMappingTest PRIVATE /W4 /permissive-)
+    add_test(NAME ReadOnlyMappingTest COMMAND ReadOnlyMappingTest)
     add_executable(NativeEditorTest ../tests/native/NativeEditorTest.cpp ../tests/native/TestInputFilter.asm)
     target_include_directories(NativeEditorTest PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(NativeEditorTest PRIVATE NativeEditor)
