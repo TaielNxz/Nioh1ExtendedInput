@@ -1,0 +1,52 @@
+{
+  "version": 2,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 20,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "release-base",
+      "displayName": "Release base (MSVC x64, Ninja)",
+      "description": "Run from an x64 MSVC developer shell. Use release-pilot for the isolated build and tests.",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_C_COMPILER": "cl",
+        "CMAKE_CXX_COMPILER": "cl",
+        "CMAKE_CXX_STANDARD": "17",
+        "CMAKE_CXX_STANDARD_REQUIRED": true,
+        "BUILD_TESTING": true
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "release-pilot",
+      "configurePreset": "release-base",
+      "targets": [
+        "KeyboardCatalogTest",
+        "Nioh1ExtendedInputSdkTest"
+      ]
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "release-pilot",
+      "configurePreset": "release-base",
+      "filter": {
+        "include": {
+          "name": "^(KeyboardCatalogTest|MalformedKeyboardCatalogTest|Nioh1ExtendedInputSdkTest)$"
+        }
+      },
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    }
+  ]
+}
