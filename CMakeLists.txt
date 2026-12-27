@@ -64,6 +64,8 @@ if(BUILD_TESTING)
     add_executable(MouseInputTest tests/MouseInputTest.cpp)
     target_include_directories(MouseInputTest PRIVATE src/mouse)
     target_compile_features(MouseInputTest PRIVATE cxx_std_17)
+    target_compile_options(MouseInputTest PRIVATE
+        "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/W4;/permissive->")
     add_test(NAME MouseInputTest COMMAND MouseInputTest)
 
     add_executable(KeyboardCatalogTest tests/KeyboardCatalogTest.cpp)
@@ -119,6 +121,8 @@ if(BUILD_TESTING)
     add_executable(RemapStateTest tests/RemapStateTest.cpp)
     target_include_directories(RemapStateTest PRIVATE "${KEY_ASSIGNMENT_EXPERIMENT}/remapper")
     target_compile_features(RemapStateTest PRIVATE cxx_std_17)
+    target_compile_options(RemapStateTest PRIVATE
+        "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/W4;/permissive->")
     add_test(NAME RemapStateTest COMMAND RemapStateTest)
 
     if(WIN32)
