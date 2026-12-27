@@ -1,2 +1,11 @@
 build
 odd
+
+/.engram/
+/.codegraph/
+/.vs/
+/out/
+/build*/
+CMakeUserPresets.json
+/.agents/skills/code-review/
+/.agents/skills/cpp-reviewer/
