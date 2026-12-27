@@ -25,6 +25,7 @@ int Window::run(const wchar_t* title, Start start, Tick tick, Stop stop) {
     tick_ = std::move(tick);
     stop_ = std::move(stop);
     previousText_.clear();
+    callbackFailed_ = false;
     const HINSTANCE instance = GetModuleHandleW(nullptr);
     WNDCLASSW type{};
     type.lpfnWndProc = procedure;
@@ -52,13 +53,14 @@ int Window::run(const wchar_t* title, Start start, Tick tick, Stop stop) {
     MoveWindow(text_, 10, 10, area.right - 20, area.bottom - 20, TRUE);
 
     ShowWindow(window, SW_SHOW);
-    if (!start(window)) {
-        stop_();
-        DestroyWindow(window);
-        return 1;
+    bool started = false;
+    try {
+        started = start(window);
+    } catch (...) {
+        OutputDebugStringW(L"Input experiment: startup callback failed.\n");
     }
-    if (!SetTimer(window, TimerId, PollMilliseconds, nullptr)) {
-        stop_();
+    if (!started || !SetTimer(window, TimerId, PollMilliseconds, nullptr)) {
+        requestStop();
         DestroyWindow(window);
         return 1;
     }
@@ -74,22 +76,31 @@ int Window::run(const wchar_t* title, Start start, Tick tick, Stop stop) {
         }
 
         // A quit request for a live window is subject to the same stop veto as WM_CLOSE.
-        if (result == 0 && text_ && !stop_()) continue;
+        if (result == 0 && text_ && !requestStop()) continue;
 
         messageLoopActive_ = false;
         if (text_) {
             // A message-loop failure is terminal; attempt cleanup and report the failure.
-            if (result < 0) stop_();
+            if (result < 0) requestStop();
             DestroyWindow(window);
         }
-        return result < 0 ? 1 : static_cast<int>(message.wParam);
+        return result < 0 || callbackFailed_ ? 1 : static_cast<int>(message.wParam);
     }
 }
 
 void Window::show(const std::wstring& text) {
-    if (previousText_ == text) return;
-    previousText_ = text;
-    SetWindowTextW(text_, text.c_str());
+    if (previousText_ != text && SetWindowTextW(text_, text.c_str()))
+        previousText_ = text;
+}
+
+bool Window::requestStop() noexcept {
+    try {
+        return stop_();
+    } catch (...) {
+        callbackFailed_ = true;
+        OutputDebugStringW(L"Input experiment: shutdown callback failed.\n");
+        return false;
+    }
 }
 
 LRESULT CALLBACK Window::procedure(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
@@ -107,10 +118,19 @@ LRESULT CALLBACK Window::procedure(HWND window, UINT message, WPARAM wparam, LPA
             }
             return 0;
         case WM_TIMER:
-            if (wparam == TimerId) self->tick_(window);
+            if (wparam == TimerId && !self->callbackFailed_) {
+                try {
+                    self->tick_(window);
+                } catch (...) {
+                    self->callbackFailed_ = true;
+                    KillTimer(window, TimerId);
+                    OutputDebugStringW(L"Input experiment: timer callback failed.\n");
+                    PostQuitMessage(1);
+                }
+            }
             return 0;
         case WM_CLOSE:
-            if (self->stop_()) DestroyWindow(window);
+            if (self->requestStop()) DestroyWindow(window);
             return 0;
         case WM_DESTROY:
             KillTimer(window, TimerId);
