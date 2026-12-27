@@ -4,7 +4,7 @@ The SDK exposes the independently tested input catalogue and editor bridge to co
 
 ## Public interface
 
-- Public header [Nioh1ExtendedInputSdk.h](../src/sdk/Nioh1ExtendedInputSdk.h).
+- Public header [Nioh1ExtendedInputSdk.h](../src/keyboard/sdk/Nioh1ExtendedInputSdk.h).
 - CMake target `Nioh1ExtendedInputSdk`.
 - ABI version `N1EI_SDK_ABI_VERSION` (`1`).
 - Executable reference client `build/Nioh1ExtendedInputSdkTest.exe`.
