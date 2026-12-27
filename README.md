@@ -15,7 +15,7 @@ Nioh1ExtendedInput extends the keyboard and mouse bindings available in the cont
 
 | Goal | Component |
 |---|---|
-| Play with extended bindings | The native distribution consists of `NativeGrave.dll` and `MinHook-LICENSE.txt` for the existing loader. See the [native guide](native/README.md) for installation, removal and live checks. |
+| Play with extended bindings | The native distribution consists of `NativeGrave.dll`, `LICENSE` and `MinHook-LICENSE.txt` for the existing loader. See the [native guide](native/README.md) for installation, removal and live checks. |
 | Integrate keyboard queries into another application | [Nioh1ExtendedInputSdk](docs/sdk.md) is a static library with a versioned C interface. The host supplies the registration service. The SDK alone cannot modify the game's editor. |
 | Investigate input behavior | `Nioh1InputProbe` and `Nioh1MouseInputProbe` are diagnostic tools. `Nioh1ExtendedInput.exe` is an experimental external remapper. None of these programs is required to play. Keep the remapper closed when checking the DLL. |
 
@@ -66,3 +66,9 @@ ctest --test-dir $out -R $filter --no-tests=error --output-on-failure
 The pilot is a repeatable subset. For other changes, build the affected targets and select the relevant tests from the inventory.
 The root configuration includes the standalone experiments and their tests by default.
 Set `-DNIOH_BUILD_EXPERIMENTS=OFF` to omit them from this configuration.
+
+## License
+
+The source code, tests, build files and project documentation are available under the [MIT License](LICENSE), copyright (c) 2026 Taiel Alen Nunes.
+
+The native module links MinHook, which has its own BSD license. The build copies `MinHook-LICENSE.txt` beside the DLL. Include that file and `LICENSE` when distributing the module.
