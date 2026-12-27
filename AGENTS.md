@@ -1,8 +1,8 @@
-# Nioh1ExtendedInput_v1 · Instrucciones para Codex
+# Nioh1ExtendedInput · Instrucciones para Codex
 
 Resolver las referencias locales desde el directorio de este archivo, incluso al iniciar en un subdirectorio. Leer [README.md](README.md).
 
-Antes de consultar archivos superiores, comprobar que la raíz real de este repositorio corresponde a `mods/Nioh1ExtendedInput_v1/` dentro del workspace Nioh identificado (`Z:\@ ARCANOTECNIA\Modding\Nioh`). El nombre de las carpetas por sí solo no basta.
+Antes de consultar archivos superiores, comprobar que la raíz real de este repositorio corresponde a `mods/Nioh1ExtendedInput/` dentro del workspace Nioh identificado (`Z:\@ ARCANOTECNIA\Modding\Nioh`). El nombre de las carpetas por sí solo no basta.
 
 - Solo si coincide, leer `../../AGENTS.md` una vez si aún no se ha leído. Aplicar sus reglas y resolver las guías comunes desde la raíz del workspace.
 - Si está aislado o la identidad es incierta, no buscar instrucciones en directorios superiores. Si falta el archivo común o una guía necesaria, comunicarlo, no inferir su contenido y continuar solo con trabajo independiente de esas instrucciones.

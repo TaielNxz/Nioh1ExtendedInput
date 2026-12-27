@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(Nioh1ExtendedInput_v1 LANGUAGES C CXX)
+project(Nioh1ExtendedInput LANGUAGES C CXX)
 
 add_library(KeyboardCatalog STATIC src/keyboard/catalog/KeyboardCatalog.cpp)
 target_include_directories(KeyboardCatalog PUBLIC src/keyboard/catalog)

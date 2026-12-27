@@ -14,7 +14,7 @@ Sus responsabilidades son:
 2. Estructura de archivos
 El componente está formado por los siguientes archivos:
 
-Nioh1ExtendedInput_v1/
+Nioh1ExtendedInput/
 ├── src/
 │   └── catalog/
 │       ├── KeyboardCatalog.h

@@ -1,6 +1,6 @@
 # NativeGrave for Nioh 1.24.8.0
 
-From Nioh1ExtendedInput_v1 in an x64 MSVC shell with Ninja and CMake:
+From Nioh1ExtendedInput in an x64 MSVC shell with Ninja and CMake:
 
 ```cmd
 cmake -S native -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
