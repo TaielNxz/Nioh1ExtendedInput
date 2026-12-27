@@ -63,7 +63,11 @@ typedef struct N1EI_QueryCallbacksV1 {
     N1EI_TextView (*display_name)(void* context, uint32_t code, uint32_t role, uint32_t language, N1EI_TextView original_label);
 } N1EI_QueryCallbacksV1;
 
-/* Registration is all-or-nothing. Unregistration must stop subsequent calls to that provider. */
+/* A session and its queries are single-threaded. Callbacks must return normally
+ * and must not reenter the session lifecycle. A rejected registration must not
+ * retain the borrowed table. Unregistration must detach that provider and
+ * discard the table and its context before returning, with no queries in flight.
+ */
 typedef int (*N1EI_RegisterQueries)(void* context, const N1EI_QueryCallbacksV1* queries);
 typedef void (*N1EI_UnregisterQueries)(void* context, const N1EI_QueryCallbacksV1* queries);
 

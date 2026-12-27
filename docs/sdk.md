@@ -16,7 +16,9 @@ The SDK is built for the project's Windows x64 C and C++ toolchain. In CMake, li
 
 The host provides an `N1EI_HostV1` containing the ABI version, structure size, a caller-owned context, verified product version and executable SHA-256, and two function pointers for registration and unregistration. The version and hash are copied when the session is created. The context and callback functions must remain valid until the session is destroyed.
 
-The SDK gives the host one `N1EI_QueryCallbacksV1` containing both query callbacks and an opaque SDK context. The host either accepts the complete table or rejects registration with its current provider unchanged. Unregistration must remove that specific provider and complete before the host performs further calls through it. Callback code must return normally across the C ABI. The current SDK contract and reference host are single-threaded.
+The SDK gives the host one `N1EI_QueryCallbacksV1` containing both query callbacks and an opaque SDK context. The table and context are borrowed for the registration's lifetime. The host either accepts the complete table or rejects registration with its current provider unchanged and discards the borrowed table.
+
+Use each session and its queries on one thread. Registration and unregistration callbacks must return normally across the C ABI and must not reenter the session lifecycle. Unregistration must detach that specific provider before returning, with no queries still in flight. The host must discard the callback table and SDK context when it detaches the provider.
 
 Before invoking the query callbacks, the host obtains its original eligibility decision or label. The SDK preserves those results except for registered primary extensions on the verified Nioh 1.24.8.0 identity. Activation registers all 64 named codes that lack original editor entries, including `DIK_GRAVE`. The host retains responsibility for receiving the events, action assignment, conflict validation and persistence. The native module extends the game's event filter for the 25 previously rejected named codes.
 

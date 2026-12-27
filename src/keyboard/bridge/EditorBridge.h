@@ -28,9 +28,7 @@ private:
      */
     EditorBridgeHost& host_;
 
-    /* catalog_ is a constant reference to the keyboard catalog.
-     * The catalogs owns to EditorBridge, so each instance of EditorBridge has its own catalog.
-     */
+    // The bridge owns the catalogue for as long as its adapter may use it.
     KeyboardCatalog catalog_;
 
     /* adapter_ is an optional EditorCatalogAdapter that adapts the catalog for the specific game build.
