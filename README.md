@@ -64,3 +64,5 @@ ctest --test-dir $out -R $filter --no-tests=error --output-on-failure
 ```
 
 The pilot is a repeatable subset. For other changes, build the affected targets and select the relevant tests from the inventory.
+The root configuration includes the standalone experiments and their tests by default.
+Set `-DNIOH_BUILD_EXPERIMENTS=OFF` to omit them from this configuration.

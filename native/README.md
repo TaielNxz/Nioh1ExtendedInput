@@ -3,10 +3,13 @@
 From Nioh1ExtendedInput_v1 in an x64 MSVC shell with Ninja and CMake:
 
 ```cmd
-cmake -S native -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake -S native -B build/native -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
 cmake --build build/native
-ctest --test-dir build/native --output-on-failure
 ```
+
+For standalone and native tests, use a fresh build directory and configure with `-DBUILD_TESTING=ON`.
+To also build the standalone probes, the remapper and their tests from the native
+entry point, add `-DNIOH_BUILD_EXPERIMENTS=ON`. Run CTest in the same build directory.
 
 The first native configure downloads MinHook v1.3.4 from GitHub over HTTPS and verifies its SHA-256 before building it statically. For an offline build, append `-DFETCHCONTENT_SOURCE_DIR_MINHOOK="C:/path/to/minhook-1.3.4"` to the configure command. This override uses an extracted source directory and skips the archive hash check. Only use a trusted copy.
 
