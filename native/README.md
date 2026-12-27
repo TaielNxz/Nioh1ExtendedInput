@@ -15,6 +15,11 @@ The first native configure downloads MinHook v1.3.4 from GitHub over HTTPS and v
 
 With the game closed, place NativeGrave.dll and MinHook-LICENSE.txt from build/native in a dedicated mods/NativeGrave directory under the game with the existing Nioh native loader. To disable, close the game and move that directory outside mods. No hot unloading.
 
+After a hook activation failure, check `NativeGrave.log` for the failed stage
+and the recovery status. An extension whose hooks could have run stays
+inactive and keeps its trampolines until process exit. Restart the game before
+trying that integration again.
+
 The DLL verifies the executable hash, editor signatures and keyboard event filter before activation. The SDK resolves the primary-key policy and English labels once at startup. The native callbacks keep successful game decisions and accept 64 named DirectInput extensions (including Grave) only for an empty primary slot and a negative additional-key lookup. Together with the original 80 entries, this supports the complete 144-code named catalogue.
 
 The event filter extension admits the 25 previously filtered named codes, preserves 209 previously accepted event indices and rejects the remaining 22 unnamed filtered indices. It uses the game's original event writes and continuations. MinHook activates the editor and event filter together. While activation is incomplete, the callbacks and filter retain the original behavior through their trampolines. Extension labels are English in every locale. The module logs startup status to NativeGrave.log beside the DLL.

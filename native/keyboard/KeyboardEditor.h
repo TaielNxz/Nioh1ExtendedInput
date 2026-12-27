@@ -1,4 +1,5 @@
 #pragma once
+#include "../support/HookInstallResult.h"
 #include <cstdint>
 
 namespace native {
@@ -10,6 +11,6 @@ struct InputFilterBinding {
     void* accepted;
     void* rejected;
 };
-bool install(const char* sha256, Capture capture, Name name, AdditionalIndex additional,
-             InputFilterBinding filter);
+HookInstallResult install(const char* sha256, Capture capture, Name name, AdditionalIndex additional,
+                          InputFilterBinding filter);
 }

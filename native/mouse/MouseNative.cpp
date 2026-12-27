@@ -10,6 +10,7 @@
 #include "MouseInput.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -21,6 +22,7 @@
 
 namespace {
 constexpr std::size_t LabelCapacity = 32;
+std::atomic_flag installationClaimed = ATOMIC_FLAG_INIT;
 }
 
 extern "C" {
@@ -262,18 +264,28 @@ struct Hook {
     void** original;
 };
 
-/*
- * Función para deshacer los hooks instalados.
- * Por ejemplo, si se crean cinco hooks y falla el sexto, la función recorre los cinco anteriores e intenta desactivarlos y eliminarlos.
- */
-void rollback(const unsigned char* base, const Hook* hooks, std::size_t count) {
+void recordRecoveryError(MH_STATUS status, MH_STATUS& firstError) {
+    if (firstError == MH_OK && status != MH_OK) firstError = status;
+}
+
+MH_STATUS rollback(const unsigned char* base, const Hook* hooks, std::size_t count,
+                   bool activationAttempted) {
+    MH_STATUS firstError = MH_OK;
     while (count) {
         const auto& hook = hooks[--count];
         auto* target = const_cast<unsigned char*>(base + hook.rva);
-        const auto result = MH_DisableHook(target);
-        if (result == MH_OK || result == MH_ERROR_DISABLED)
-            MH_RemoveHook(target);
+        if (activationAttempted) {
+            // A detour may still be using its trampoline after the target is disabled.
+            recordRecoveryError(MH_QueueDisableHook(target), firstError);
+            const auto status = MH_DisableHook(target);
+            if (status != MH_ERROR_DISABLED) recordRecoveryError(status, firstError);
+        } else {
+            const auto status = MH_RemoveHook(target);
+            recordRecoveryError(status, firstError);
+            if (status != MH_OK) recordRecoveryError(MH_QueueDisableHook(target), firstError);
+        }
     }
+    return firstError;
 }
 
 } // End anonymous namespace
@@ -286,18 +298,19 @@ void rollback(const unsigned char* base, const Hook* hooks, std::size_t count) {
  * Función para instalar los hooks del mouse.
  * Esta función se encarga de instalar los hooks necesarios para interceptar las llamadas al sistema de entrada del mouse.
  */
-bool installMouse(const unsigned char* base) {
+HookInstallResult installMouse(const unsigned char* base) {
 
-    // Verifica si la dirección base es válida y si la integración del mouse ya está activa.
-    if (!base || mouse_detail::ready()) return false;
+    if (!base) return {"validation"};
 
     // Verifica todas las firmas de bytes
     for (const auto& signature : signatures)
-        if (!matches(base, signature)) return false;
+        if (!matches(base, signature)) return {"signature validation"};
+
+    if (installationClaimed.test_and_set()) return {"installation already attempted"};
 
     // Prepara los nombres de los botones laterales del mouse
     if (!copyLabel(MouseLabelX1, mouse::XButton1) || !copyLabel(MouseLabelX2, mouse::XButton2))
-        return false;
+        return {"label resolution"};
 
     // Calcula las direcciones absolutas de las funciones originales y las funciones de hook.
     const auto address = [base](std::uintptr_t rva) -> void* {
@@ -332,28 +345,22 @@ bool installMouse(const unsigned char* base) {
         {0xBCF62E, reinterpret_cast<void*>(MouseLabelRowGate), &MouseLabelRowOriginal}
     };
 
-    // Crea los hooks, los habilita y aplica los cambios.
-    // Si ocurre algún error se rollbackea todo.
-    // Si todo sale bien, la extensión queda marcada como activa.
     std::size_t created = 0;
     for (const auto& hook : hooks) {
-        if (MH_CreateHook(address(hook.rva), hook.detour, hook.original) != MH_OK) {
-            rollback(base, hooks, created);
-            return false;
-        }
+        const auto status = MH_CreateHook(address(hook.rva), hook.detour, hook.original);
+        if (status != MH_OK)
+            return {"hook creation", status, rollback(base, hooks, created, false)};
         ++created;
     }
     for (const auto& hook : hooks) {
-        if (MH_QueueEnableHook(address(hook.rva)) != MH_OK) {
-            rollback(base, hooks, created);
-            return false;
-        }
+        const auto status = MH_QueueEnableHook(address(hook.rva));
+        if (status != MH_OK)
+            return {"hook queueing", status, rollback(base, hooks, created, false)};
     }
-    if (MH_ApplyQueued() != MH_OK) {
-        rollback(base, hooks, created);
-        return false;
-    }
+    const auto status = MH_ApplyQueued();
+    if (status != MH_OK)
+        return {"hook activation", status, rollback(base, hooks, created, true)};
     InterlockedExchange(&MouseNativeReady, 1);
-    return true;
+    return {};
 }
 } // End namespace native

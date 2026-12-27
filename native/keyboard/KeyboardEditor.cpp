@@ -32,7 +32,7 @@ std::array<ExtensionLabel, 256> labels;
 
 class HookLibraryInitialization {
 public:
-    HookLibraryInitialization() noexcept : owned_(MH_Initialize() == MH_OK) {}
+    HookLibraryInitialization() noexcept : status_(MH_Initialize()), owned_(status_ == MH_OK) {}
     ~HookLibraryInitialization() {
         if (owned_) MH_Uninitialize();
     }
@@ -40,10 +40,16 @@ public:
     HookLibraryInitialization(const HookLibraryInitialization&) = delete;
     HookLibraryInitialization& operator=(const HookLibraryInitialization&) = delete;
 
-    bool initialized() const noexcept { return owned_; }
+    MH_STATUS status() const noexcept { return status_; }
     void retainForProcessLifetime() noexcept { owned_ = false; }
 
+    MH_STATUS uninitialize() noexcept {
+        owned_ = false;
+        return MH_Uninitialize();
+    }
+
 private:
+    const MH_STATUS status_;
     bool owned_;
 };
 
@@ -116,36 +122,39 @@ bool name(void* editor, uint32_t code, wchar_t* out, size_t capacity) {
 }
 }
 
-bool install(const char* sha256, Capture eligibility, Name display, AdditionalIndex classify,
-             InputFilterBinding filter) {
+HookInstallResult install(const char* sha256, Capture eligibility, Name display, AdditionalIndex classify,
+                          InputFilterBinding filter) {
     if (isReady() || !sha256 || !eligibility || !display || !classify ||
         !filter.gate || !filter.accepted || !filter.rejected ||
         filter.gate == filter.accepted || filter.gate == filter.rejected ||
-        filter.accepted == filter.rejected) return false;
-    if (!resolveLabels(sha256)) return false;
+        filter.accepted == filter.rejected) return {"validation"};
+    if (!resolveLabels(sha256)) return {"label resolution"};
     HookLibraryInitialization initialization;
-    if (!initialization.initialized()) return false;
+    if (initialization.status() != MH_OK) return {"hook initialization", initialization.status()};
     additionalIndex = classify;
     NativeFilterAccepted = filter.accepted;
     NativeFilterRejected = filter.rejected;
-    if (MH_CreateHook(reinterpret_cast<void*>(display), reinterpret_cast<void*>(name),
-                      reinterpret_cast<void**>(&originalName)) != MH_OK ||
-        MH_CreateHook(reinterpret_cast<void*>(eligibility), reinterpret_cast<void*>(capture),
-                      reinterpret_cast<void**>(&originalCapture)) != MH_OK ||
-        MH_CreateHook(filter.gate, reinterpret_cast<void*>(NativeInputFilter),
-                      &NativeFilterOriginal) != MH_OK) {
-        return false;
-    }
+    void* nameTrampoline{};
+    auto status = MH_CreateHook(reinterpret_cast<void*>(display), reinterpret_cast<void*>(name),
+                                &nameTrampoline);
+    if (status != MH_OK) return {"name hook creation", status, initialization.uninitialize()};
+    void* captureTrampoline{};
+    status = MH_CreateHook(reinterpret_cast<void*>(eligibility), reinterpret_cast<void*>(capture),
+                           &captureTrampoline);
+    if (status != MH_OK) return {"capture hook creation", status, initialization.uninitialize()};
+    status = MH_CreateHook(filter.gate, reinterpret_cast<void*>(NativeInputFilter), &NativeFilterOriginal);
+    if (status != MH_OK) return {"filter hook creation", status, initialization.uninitialize()};
+    originalName = reinterpret_cast<Name>(nameTrampoline);
+    originalCapture = reinterpret_cast<Capture>(captureTrampoline);
     // Callback lifetime can extend beyond this function once activation is attempted.
     // Retain the library until process exit even if activation fails.
     initialization.retainForProcessLifetime();
     // Enable all three hooks together. Until readiness is published, they pass
     // through the original trampolines, even if enabling only partially succeeds.
-    if (MH_EnableHook(MH_ALL_HOOKS) != MH_OK) {
-        MH_DisableHook(MH_ALL_HOOKS);
-        return false;
-    }
+    status = MH_EnableHook(MH_ALL_HOOKS);
+    if (status != MH_OK)
+        return {"hook activation", status, MH_DisableHook(MH_ALL_HOOKS)};
     InterlockedExchange(&NativeIntegrationReady, 1);
-    return true;
+    return {};
 }
 }

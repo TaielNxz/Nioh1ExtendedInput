@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <wincrypt.h>
+#include <MinHook.h>
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -24,6 +25,25 @@ void report(HMODULE self, const char* status) {
     if (_wfopen_s(&rawLog, path, L"a")) return;
     const std::unique_ptr<FILE, decltype(&std::fclose)> log(rawLog, &std::fclose);
     std::fprintf(log.get(), "PID %lu: %s\n", GetCurrentProcessId(), status);
+}
+
+void reportHookFailure(HMODULE self, const char* feature, const native::HookInstallResult& result) {
+    char message[256]{};
+    if (result.status) {
+        const char* status = MH_StatusToString(static_cast<MH_STATUS>(*result.status));
+        if (result.recovery) {
+            const auto recovery = static_cast<MH_STATUS>(*result.recovery);
+            std::snprintf(message, sizeof message, "Inactive: %s %s failed (%s). Hook recovery: %s.",
+                          feature, result.failure, status,
+                          recovery == MH_OK ? "completed" : MH_StatusToString(recovery));
+        } else {
+            std::snprintf(message, sizeof message, "Inactive: %s %s failed (%s).",
+                          feature, result.failure, status);
+        }
+    } else {
+        std::snprintf(message, sizeof message, "Inactive: %s %s failed.", feature, result.failure);
+    }
+    report(self, message);
 }
 
 bool hashImage(char (&hex)[65]) {
@@ -88,20 +108,29 @@ DWORD WINAPI start(void* module) {
     }
     HMODULE pinned{};
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
-                             reinterpret_cast<LPCWSTR>(self), &pinned) ||
-        !native::install(hash, reinterpret_cast<native::Capture>(capture),
-                         reinterpret_cast<native::Name>(name),
-                         reinterpret_cast<native::AdditionalIndex>(classify), filter)) {
-        report(self, "Inactive: native editor activation failed.");
+                             reinterpret_cast<LPCWSTR>(self), &pinned)) {
+        report(self, "Inactive: native module could not be pinned.");
+        return 0;
+    }
+    const auto keyboard = native::install(hash, reinterpret_cast<native::Capture>(capture),
+                                           reinterpret_cast<native::Name>(name),
+                                           reinterpret_cast<native::AdditionalIndex>(classify), filter);
+    if (!keyboard) {
+        reportHookFailure(self, "keyboard", keyboard);
         return 0;
     }
     report(self, "Active: stage 2 full named keyboard catalogue and event filter.");
-    if (native::installMouse(base))
+    const auto mouse = native::installMouse(base);
+    if (mouse)
         report(self, "Active: mouse X1/X2 editor selectors and input queries.");
     else
-        report(self, "Inactive: mouse extension signature or hook activation failed.");
+        reportHookFailure(self, "mouse", mouse);
 #ifdef NIOH_MOUSE_DIAGNOSTICS
-    native::runMouseDiagnostic(self, base);
+    try {
+        native::runMouseDiagnostic(self, base);
+    } catch (...) {
+        report(self, "Stopped: an exception ended the optional mouse diagnostic.");
+    }
 #endif
     return 0;
 }
